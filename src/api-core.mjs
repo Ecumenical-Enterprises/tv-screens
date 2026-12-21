@@ -1,0 +1,108 @@
+// All server logic for the TV screens. Storage is passed in so it can be tested
+// without Netlify.
+import { createHash, timingSafeEqual } from 'node:crypto'
+
+const ID = /^[a-z0-9][a-z0-9-]{0,39}$/
+const IMG_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+const MAX_IMG = 4 * 1024 * 1024
+const MAX_TV = 1024 * 1024
+
+const json = (data, status = 200, headers = {}) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
+  })
+
+const sha = (s) => createHash('sha256').update(s).digest()
+
+// What a TV should show right now: the newest scheduled update whose time has
+// passed, otherwise its live content.
+export function resolve(tv, now = Date.now()) {
+  const due = (tv.queue || []).filter((q) => q.at <= now).sort((a, b) => a.at - b.at)
+  const last = due[due.length - 1]
+  return last
+    ? { content: last.content, version: `${tv.id}:${last.at}` }
+    : { content: tv.live, version: `${tv.id}:${tv.updated}` }
+}
+
+export function makeApi({ tvs, images, password }) {
+  const authed = (req) => {
+    if (!password) return false
+    const given = req.headers.get('x-panel-key') || ''
+    return timingSafeEqual(sha(given), sha(password))
+  }
+
+  return async function handle(req) {
+    const url = new URL(req.url)
+    const parts = url.pathname.replace(/^\/api\/?/, '').split('/').filter(Boolean)
+    const [route, arg] = parts
+    const m = req.method
+
+    try {
+      // ---- Public: what the TVs read ----
+      if (route === 'screen' && m === 'GET') {
+        if (!ID.test(arg || '')) return json({ error: 'Unknown TV' }, 404)
+        const tv = await tvs.get(`tv/${arg}`, { type: 'json' })
+        if (!tv) return json({ error: 'Unknown TV' }, 404)
+        return json({ name: tv.name, ...resolve(tv) })
+      }
+      if (route === 'img' && m === 'GET') {
+        if (!/^[a-f0-9]{32}$/.test(arg || '')) return new Response('Not found', { status: 404 })
+        const hit = await images.getWithMetadata(arg, { type: 'arrayBuffer' })
+        if (!hit) return new Response('Not found', { status: 404 })
+        return new Response(hit.data, {
+          headers: {
+            'content-type': hit.metadata?.type || 'application/octet-stream',
+            'cache-control': 'public, max-age=31536000, immutable',
+          },
+        })
+      }
+
+      // ---- Everything below needs the panel password ----
+      if (!password) return json({ error: 'The PANEL_PASSWORD setting is missing in Netlify.' }, 500)
+      if (!authed(req)) return json({ error: 'Wrong password' }, 401)
+
+      if (route === 'login' && m === 'POST') return json({ ok: true })
+
+      if (route === 'tvs' && !arg && m === 'GET') {
+        const { blobs } = await tvs.list({ prefix: 'tv/' })
+        const all = await Promise.all(blobs.map((b) => tvs.get(b.key, { type: 'json' })))
+        return json(all.filter(Boolean).sort((a, b) => (a.created || 0) - (b.created || 0)))
+      }
+
+      if (route === 'tvs' && arg) {
+        if (!ID.test(arg)) return json({ error: 'TV names can use letters, numbers and dashes' }, 400)
+        if (m === 'PUT') {
+          const text = await req.text()
+          if (text.length > MAX_TV) return json({ error: 'Too much content for one TV' }, 413)
+          let tv
+          try { tv = JSON.parse(text) } catch { return json({ error: 'Bad data' }, 400) }
+          if (!tv || typeof tv !== 'object' || !tv.live || tv.id !== arg) return json({ error: 'Bad data' }, 400)
+          await tvs.setJSON(`tv/${arg}`, tv)
+          return json({ ok: true })
+        }
+        if (m === 'DELETE') {
+          await tvs.delete(`tv/${arg}`)
+          return json({ ok: true })
+        }
+      }
+
+      if (route === 'images' && m === 'POST') {
+        const type = (req.headers.get('content-type') || '').split(';')[0].trim()
+        if (!IMG_TYPES.includes(type)) return json({ error: 'Pictures must be PNG, JPG, WebP or GIF' }, 415)
+        const ab = await req.arrayBuffer()
+        const buf = Buffer.from(ab)
+        if (!buf.length) return json({ error: 'Empty picture' }, 400)
+        if (buf.length > MAX_IMG) return json({ error: 'Picture is too large' }, 413)
+        const key = createHash('sha256').update(buf).digest('hex').slice(0, 32)
+        await images.set(key, ab, { metadata: { type } })
+        return json({ url: `/api/img/${key}` })
+      }
+
+      return json({ error: 'Not found' }, 404)
+    } catch (e) {
+      console.error(e)
+      return json({ error: 'Server error' }, 500)
+    }
+  }
+}

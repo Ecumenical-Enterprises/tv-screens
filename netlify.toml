@@ -1,0 +1,23 @@
+[build]
+  publish = "public"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# Each TV opens /tv/<tv-id>, which is always the same page
+[[redirects]]
+  from = "/tv/*"
+  to = "/tv/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/"
+  to = "/admin/"
+  status = 302
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "same-origin"

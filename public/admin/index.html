@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV screens</title>
+<meta name="claude:search" content="A simple control panel for office TV screens. Pick a TV from the list, edit its slides, today list, ticker and corner text, see a live preview of the screen, and press Update TV. Digital signage content manager, like a small CMS for lobby displays.">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700&family=Inter&family=Montserrat&family=Poppins&family=Nunito&family=Lato&family=Oswald&family=Bebas+Neue&family=Merriweather&family=Playfair+Display&family=Roboto+Slab&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f7fb,#0b1726);--card:light-dark(#fff,#132a44);--ink:light-dark(#0a2540,#eef4fb);--mute:light-dark(#5a6f86,#9db4cc);--line:light-dark(#dbe4ee,#24466b);--sea:#0a2540;--pink:#ff5c8a;--sky:light-dark(#1f78c8,#8fd3ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif}
+header{background:var(--sea);color:#fff;padding:14px 24px;display:flex;align-items:center;gap:16px}
+header h1{font-size:20px;margin:0;font-weight:700}
+header span{color:#9db4cc;font-size:14px}
+#app{display:grid;grid-template-columns:240px minmax(0,1fr);max-width:1400px;margin:0 auto;gap:24px;padding:24px}
+@media(max-width:800px){#app{grid-template-columns:minmax(0,1fr);padding:12px}}
+nav h2,main h2{font-size:14px;font-weight:600;color:var(--mute);margin:0 0 8px}
+#tvs{display:flex;flex-direction:column;gap:6px}
+@media(max-width:800px){#tvs{flex-direction:row;overflow-x:auto}}
+.tv{all:unset;cursor:pointer;display:block;padding:12px 14px;border-radius:10px;background:var(--card);border:2px solid transparent;flex:none}
+.tv b{display:block;font-weight:600}
+.tv small{color:var(--mute);font-size:13px}
+.tv[aria-current=true]{border-color:var(--pink)}
+.tv:focus-visible{outline:3px solid var(--sky)}
+button{font:inherit;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+button.go{background:var(--pink);border-color:var(--pink);color:#0a2540;font-weight:700}
+button.go:disabled{opacity:.45;cursor:default}
+button.sm{min-height:36px;padding:0 10px;font-size:14px}
+#add{margin-top:10px;width:100%}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.top h2{font-size:28px;color:var(--ink);margin:0;flex:1;font-weight:700}
+#state{color:var(--mute);font-size:14px}
+#state.dirty{color:var(--pink);font-weight:600}
+.grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:1100px){.grid{grid-template-columns:minmax(0,1fr)}}
+.preview{position:sticky;top:16px}
+.screen{aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden;border:8px solid #111;box-shadow:0 10px 30px rgba(10,37,64,.25)}
+.screen iframe{width:100%;height:100%;border:0;display:block}
+.preview p{color:var(--mute);font-size:14px;margin:8px 2px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px;overflow-x:auto}
+.tabs button{border:0;border-radius:8px 8px 0 0;background:none;color:var(--mute);font-weight:600}
+.tabs button[aria-selected=true]{color:var(--ink);box-shadow:inset 0 -3px var(--pink)}
+.pane{background:var(--card);border-radius:12px;padding:18px}
+label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
+input,textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+textarea{min-height:120px;resize:vertical}
+.hint{color:var(--mute);font-size:14px;margin:0 0 10px}
+.slide{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;cursor:pointer}
+.slide.sel{border-color:var(--pink)}
+.thumb{width:96px;aspect-ratio:16/9;border-radius:6px;background:#0a2540 center/cover;color:#fff;font-size:9px;padding:6px;overflow:hidden;line-height:1.2}
+.slide .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.slide .t small{display:block;font-weight:400;color:var(--mute)}
+.acts{display:flex;gap:4px}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:14px;text-align:center;color:var(--mute);margin-top:6px}
+.drop.over{border-color:var(--pink);color:var(--ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{min-height:40px;font-size:15px}
+.seg button[aria-pressed=true]{border-color:var(--pink);box-shadow:inset 0 0 0 1px var(--pink);font-weight:600}
+.colors{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.colors label{display:flex;align-items:center;gap:10px;margin:0;padding:8px;border:1px solid var(--line);border-radius:10px;color:var(--ink);cursor:pointer}
+input[type=color]{width:40px;height:32px;padding:0;border:0;background:none;cursor:pointer;flex:none}
+.themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.theme{all:unset;cursor:pointer;border-radius:10px;overflow:hidden;border:2px solid var(--line);font-size:13px;font-weight:600}
+.theme:focus-visible{outline:3px solid var(--sky)}
+.theme i{display:flex;height:44px}.theme i b{flex:1}.theme span{display:block;padding:6px 8px;background:var(--card)}
+.check{display:flex;align-items:center;gap:10px;margin:6px 0;color:var(--ink);font-size:16px;cursor:pointer}
+.check input{width:22px;height:22px;accent-color:var(--pink)}
+select{width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.pane h3{font-size:16px;margin:22px 0 6px}.pane h3:first-child{margin-top:0}
+details.opt{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+details.opt summary{cursor:pointer;font-weight:600;min-height:32px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0 14px}
+.pic{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
+.pic>img{width:64px;height:64px;object-fit:contain;background:repeating-conic-gradient(#ccd6e0 0 25%,#fff 0 50%) 0/12px 12px;border-radius:6px}
+.pic .sz{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+.pic input[type=range]{flex:1;accent-color:var(--pink);padding:0;border:0;background:none;min-height:32px}
+.spots{display:grid;grid-template-columns:repeat(3,22px);gap:3px;margin-top:6px}
+.spots button{min-height:0;width:22px;height:14px;padding:0;border-radius:3px;background:var(--line);border:0}
+.spots button:hover,.spots button:focus-visible{background:var(--pink)}
+.pic .where{font-size:13px;color:var(--mute);margin-top:4px}
+#queue{display:flex;flex-direction:column;gap:6px;margin:-4px 0 14px}
+.q{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;border-radius:10px;background:var(--card);border:1px dashed var(--pink)}
+.q b{flex:1;font-weight:600}
+.tv small.s{display:block;color:var(--pink)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--sea);color:#fff;padding:12px 20px;border-radius:10px;opacity:0;transition:opacity .3s;pointer-events:none}
+#toast.on{opacity:1}
+.note{font-size:13px;color:var(--mute);margin-top:18px}
+dialog{border:0;border-radius:14px;padding:22px;background:var(--card);color:var(--ink);width:min(420px,92vw)}
+dialog::backdrop{background:rgba(10,37,64,.5)}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<header><h1>TV screens</h1><span>Change what each TV shows</span></header>
+
+<div id="app">
+  <nav>
+    <h2>Your TVs</h2>
+    <div id="tvs"></div>
+    <button id="add">+ Add a TV</button>
+  </nav>
+
+  <main>
+    <div class="top">
+      <h2 id="tvName">Lobby TV</h2>
+      <span id="state">Up to date</span>
+      <button id="schedule" disabled>Schedule…</button>
+      <button class="go" id="publish" disabled>Update TV now</button>
+    </div>
+    <div id="queue"></div>
+
+    <div class="grid">
+      <div class="preview">
+        <div class="screen"><iframe id="frame" src="/tv/#preview" title="Preview of the TV screen"></iframe></div>
+        <p>Live preview. The TV shows this when you press Update TV now, or at the time you schedule.</p>
+      </div>
+
+      <div>
+        <div class="tabs" role="tablist">
+          <button role="tab" data-tab="slides" aria-selected="true">Slides</button>
+          <button role="tab" data-tab="today" aria-selected="false">Today list</button>
+          <button role="tab" data-tab="ticker" aria-selected="false">Ticker</button>
+          <button role="tab" data-tab="style" aria-selected="false">Style</button>
+          <button role="tab" data-tab="more" aria-selected="false">More</button>
+        </div>
+
+        <section class="pane" data-pane="slides">
+          <div id="slides"></div>
+          <div id="slideEdit">
+            <label for="sTitle">Headline <span style="font-weight:400">(put *stars* around words to highlight them)</span></label><input id="sTitle" placeholder="Welcome to *our office*">
+            <label for="sBody">Smaller line</label><input id="sBody" placeholder="Please check in at the front desk">
+            <label>Background picture <span style="font-weight:400">(fills the whole slide)</span></label>
+            <div class="drop" id="drop">Drag a picture here, or <button class="sm" id="pick">choose one</button><input id="file" type="file" accept="image/*" hidden></div>
+            <div class="row"><button class="sm" id="noPic" hidden>Remove background picture</button></div>
+            <div id="fitRow" hidden><label>How the background picture fits</label><div class="seg" id="sFit"><button data-v="cover">Fill the space (may trim edges)</button><button data-v="contain">Show the whole picture</button></div></div>
+            <label class="check"><input type="checkbox" id="sFull"> Full screen: cover the clock and ticker on this slide</label>
+            <p class="hint" style="margin:0 0 0 32px">Best for designs made in Canva at 1920 × 1080.</p>
+            <label>Pictures on top <span style="font-weight:400">(QR codes, logos, photos you can size and place)</span></label>
+            <div id="pics"></div>
+            <div class="drop" id="drop2">Drag a picture here, or <button class="sm" id="pick2">choose one</button><input id="file2" type="file" accept="image/*" hidden></div>
+            <details class="opt"><summary>Options for this slide</summary>
+              <div class="two">
+                <div><label for="sSecs">Seconds on screen</label><input id="sSecs" type="number" min="3" max="300" placeholder="Same as others"></div>
+                <div><label>Text position</label><div class="seg" id="sAlign"><button data-v="left">Left</button><button data-v="center">Centered</button></div></div>
+              </div>
+              <label class="check"><input type="checkbox" id="sBgOn"> Own background color <input type="color" id="sBg" value="#1d4a78"></label>
+              <label class="check"><input type="checkbox" id="sColorOn"> Own text color <input type="color" id="sColor" value="#ffffff"></label>
+            </details>
+          </div>
+          <div class="row"><button id="newSlide">+ Add a slide</button></div>
+        </section>
+
+        <section class="pane" data-pane="today" hidden>
+          <p class="hint">One item per line. Add a dash for the smaller detail line, like:<br>Team lunch - 12:30 in the kitchen</p>
+          <textarea id="notes" aria-label="Today list"></textarea>
+        </section>
+
+        <section class="pane" data-pane="ticker" hidden>
+          <p class="hint">The messages that scroll along the bottom. One per line.</p>
+          <textarea id="ticker" aria-label="Ticker messages"></textarea>
+        </section>
+
+        <section class="pane" data-pane="style" hidden>
+          <h3>Color themes</h3>
+          <div class="themes" id="themes"></div>
+          <h3>Colors</h3>
+          <div class="colors" id="colors"></div>
+          <h3>Font</h3>
+          <select id="font" aria-label="Font"></select>
+          <div class="two">
+            <div><label>Text size</label><div class="seg" data-key="size"><button data-v="s">Small</button><button data-v="m">Medium</button><button data-v="l">Large</button></div></div>
+            <div><label>Headlines</label><div class="seg" data-key="weight"><button data-v="light">Light</button><button data-v="bold">Bold</button></div></div>
+          </div>
+          <h3>Slide timing</h3>
+          <div class="two">
+            <div><label for="secs">Seconds per slide</label><input id="secs" type="number" min="3" max="300"></div>
+            <div><label>Change effect</label><div class="seg" data-key="tr"><button data-v="fade">Fade</button><button data-v="slide">Slide</button><button data-v="zoom">Zoom</button><button data-v="none">None</button></div></div>
+          </div>
+          <label>Ticker speed</label><div class="seg" data-key="tickSpeed"><button data-v="slow">Slow</button><button data-v="normal">Normal</button><button data-v="fast">Fast</button></div>
+          <h3>What to show</h3>
+          <label class="check"><input type="checkbox" data-show="showSide"> Right-hand column</label>
+          <label class="check"><input type="checkbox" data-show="showClock"> Clock and date</label>
+          <label class="check"><input type="checkbox" data-show="showToday"> Today list</label>
+          <label class="check"><input type="checkbox" data-show="showCorner"> Bottom corner text</label>
+          <label class="check"><input type="checkbox" data-show="showTicker"> Scrolling ticker</label>
+          <label for="todayTitle">Heading above the list</label><input id="todayTitle">
+        </section>
+
+        <section class="pane" data-pane="more" hidden>
+          <label for="wTitle">Bottom corner, big line</label><input id="wTitle">
+          <label for="wSub">Bottom corner, small line</label><input id="wSub">
+          <label for="tvUrl">Address for this TV <span style="font-weight:400">(type it into the TV's URL Launcher)</span></label>
+          <div class="row" style="margin-top:0"><input id="tvUrl" readonly style="flex:1"><button id="copyUrl">Copy</button><button id="openUrl">Open</button></div>
+          <label for="rename">TV name</label><input id="rename">
+          <div class="row"><button id="delTv">Remove this TV</button></div>
+        </section>
+
+      </div>
+    </div>
+  </main>
+</div>
+
+<dialog id="pwDlg"><form id="pwForm"><h3 style="margin:0 0 4px">Sign in</h3>
+<p class="hint">Enter the panel password to change what the TVs show.</p>
+<label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>
+<p id="pwErr" class="hint" style="color:var(--pink)"></p>
+<div class="row"><button class="go">Sign in</button></div></form></dialog>
+<dialog id="newDlg"><form id="newForm"><h3 style="margin:0 0 4px">Add a TV</h3>
+<label for="newName">TV name</label><input id="newName" placeholder="Break room TV" required maxlength="40">
+<p class="hint">The name also becomes part of the TV's address.</p>
+<div class="row"><button class="go">Add TV</button><button type="button" id="newNo">Cancel</button></div></form></dialog>
+<dialog id="schDlg"><h3 style="margin:0 0 4px">Schedule this update</h3>
+<p class="hint">The TV switches to this version at the time you pick. Until then it keeps showing what's on it now.</p>
+<div class="two"><div><label for="schDate">Date</label><input id="schDate" type="date"></div><div><label for="schTime">Time</label><input id="schTime" type="time" step="900"></div></div>
+<p id="schErr" class="hint" style="color:var(--pink)"></p>
+<div class="row"><button class="go" id="schOk">Schedule</button><button id="schNo">Cancel</button></div></dialog>
+<dialog id="dlg"><p id="dlgText"></p><div class="row"><button class="go" id="dlgYes">Yes</button><button id="dlgNo">Cancel</button></div></dialog>
+<div id="toast" role="status"></div>
+
+<script>
+(async()=>{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const plain=s=>String(s||'').replace(/<\/?b>/g,'*');
+const strip=s=>String(s||'').replace(/<\/?b>/g,'');
+const stars=s=>s.replace(/\*([^*]+)\*/g,'<b>$1</b>').replace(/\*/g,'');
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+/* ---- Storage: the Netlify server ---- */
+const sample=(title,body)=>({secs:10,slides:[{title,body}],
+  notes:'Team standup - 9:00 in the main conference room',ticker:'Welcome!',wTitle:'Welcome',wSub:'Please check in at the front desk'});
+const PW='tv-panel-key';
+$('pwDlg').addEventListener('cancel',e=>e.preventDefault());
+const Store={
+  key:(()=>{try{return localStorage.getItem(PW)||''}catch(e){return''}})(),
+  saved:new Map(),chain:Promise.resolve(),
+  async call(method,path,body,type){
+    const r=await fetch('/api/'+path,{method,body,cache:'no-store',headers:{'x-panel-key':this.key,...(type?{'content-type':type}:{})}});
+    if(r.status===401){await this.login('That password didn’t work. Try again.');return this.call(method,path,body,type)}
+    if(!r.ok){let m='';try{m=(await r.json()).error}catch(e){}throw new Error(m||'Server error '+r.status)}
+    return r.json();
+  },
+  login(msg){return new Promise(res=>{
+    $('pwErr').textContent=msg||'';$('pw').value='';const d=$('pwDlg');if(!d.open)d.showModal();$('pw').focus();
+    $('pwForm').onsubmit=e=>{e.preventDefault();this.key=$('pw').value;try{localStorage.setItem(PW,this.key)}catch(e){}d.close();res()};
+  })},
+  async load(){
+    if(!this.key)await this.login();
+    await this.call('POST','login');
+    let tvs=await this.call('GET','tvs');
+    if(!tvs.length){
+      tvs=[{id:'lobby',name:'Lobby TV',created:Date.now(),updated:Date.now(),live:sample('Welcome! <b>We’re glad you’re here.</b>','Please check in at the front desk.')}];
+    }else tvs.forEach(t=>this.saved.set(t.id,JSON.stringify(t)));
+    const db={tvs};setTimeout(()=>this.save(db));return db;
+  },
+  // Sends only the TVs that changed since the last save, one request at a time
+  save(db){
+    const ids=new Set(db.tvs.map(t=>t.id));
+    this.chain=this.chain.then(async()=>{
+      try{
+        for(const t of db.tvs){const j=JSON.stringify(t);if(this.saved.get(t.id)!==j){await this.call('PUT','tvs/'+t.id,j,'application/json');this.saved.set(t.id,j)}}
+        for(const id of [...this.saved.keys()])if(!ids.has(id)){await this.call('DELETE','tvs/'+id);this.saved.delete(id)}
+      }catch(e){toast('Could not save: '+e.message+'. Check the internet connection and try again.')}
+    });
+    return true;
+  },
+  async upload(dataUrl){
+    const b=await (await fetch(dataUrl)).blob();
+    return (await this.call('POST','images',b,b.type)).url;
+  }
+};
+
+let db;
+try{db=await Store.load()}catch(e){document.querySelector('main').innerHTML='<p style="padding:24px">Could not reach the server: '+esc(e.message)+'</p>';return}
+promote();
+let cur=db.tvs[0],draft=clone(cur.live),sel=0,editing=null;
+const dirty=()=>JSON.stringify(draft)!==JSON.stringify(cur.live);
+
+/* ---- Preview ---- */
+const frame=$('frame');
+const push=()=>frame.contentWindow?.postMessage({type:'lobby-preview',content:draft,slide:sel},'*');
+frame.addEventListener('load',push);
+
+function ago(t){const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':new Date(t).toLocaleDateString()}
+const when=t=>new Date(t).toLocaleString([],{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+// Move any scheduled update whose time has come onto the TV
+function promote(){
+  let moved=false;
+  for(const t of db.tvs){
+    const due=(t.queue||[]).filter(q=>q.at<=Date.now()).sort((a,b)=>a.at-b.at);
+    if(!due.length)continue;
+    const last=due[due.length-1];t.live=last.content;t.updated=last.at;
+    t.queue=t.queue.filter(q=>q.at>Date.now());if(!t.queue.length)delete t.queue;moved=true;
+  }
+  if(moved)Store.save(db);
+  return moved;
+}
+function drawTvs(){
+  $('tvs').innerHTML=db.tvs.map(t=>{const n=(t.queue||[]).length;
+    return `<button class="tv" data-id="${esc(t.id)}" aria-current="${t===cur}"><b>${esc(t.name)}</b><small>Updated ${ago(t.updated)}</small>${n?`<small class="s">${n} scheduled, next ${esc(when(Math.min(...t.queue.map(q=>q.at))))}</small>`:''}</button>`}).join('');
+}
+function drawQueue(){
+  $('queue').innerHTML=(cur.queue||[]).slice().sort((a,b)=>a.at-b.at).map(q=>`<div class="q" data-at="${q.at}"><b>Scheduled: goes live ${esc(when(q.at))}</b>
+    <button class="sm" data-a="open">Open in editor</button><button class="sm" data-a="cancel">Cancel</button></div>`).join('');
+}
+function drawState(){
+  const d=dirty();
+  $('state').textContent=d?'Changes not on the TV yet':'Up to date';
+  $('state').className=d?'dirty':'';$('publish').disabled=!d;
+  const same=(cur.queue||[]).find(q=>JSON.stringify(q.content)===JSON.stringify(draft));
+  $('schedule').disabled=!d||!!same;
+  if(same){$('state').textContent='This version is scheduled';$('state').className=''}
+  drawQueue();
+}
+function drawSlides(){
+  $('slides').innerHTML=draft.slides.map((s,i)=>`<div class="slide${i===sel?' sel':''}" data-i="${i}">
+    <div class="thumb" data-img="${i}">${s.img?'':esc(strip(s.title))}</div>
+    <div class="t">${esc(strip(s.title)||'Picture only')}<small>${esc(s.body||'')}</small></div>
+    <div class="acts"><button class="sm" data-a="up" aria-label="Move up">↑</button><button class="sm" data-a="down" aria-label="Move down">↓</button><button class="sm" data-a="del">Remove</button></div></div>`).join('')
+    ||'<p class="hint">No slides yet. Add one below.</p>';
+  $('slides').querySelectorAll('[data-img]').forEach(n=>{const s=draft.slides[n.dataset.img];if(s.img)n.style.backgroundImage=`url("${s.img}")`});
+  const s=draft.slides[sel];
+  $('slideEdit').hidden=!s;
+  if(s){$('sTitle').value=plain(s.title);$('sBody').value=s.body||'';$('noPic').hidden=!s.img;
+    $('fitRow').hidden=!s.img;setSeg($('sFit'),s.fit||'cover');$('sFull').checked=!!s.full;drawPics();$('sSecs').value=s.secs||'';setSeg($('sAlign'),s.align||'left');
+    $('sBgOn').checked=!!s.bg;if(s.bg)$('sBg').value=s.bg;$('sColorOn').checked=!!s.color;if(s.color)$('sColor').value=s.color}
+}
+function drawFields(){
+  $('tvName').textContent=cur.name;$('rename').value=cur.name;$('tvUrl').value=location.origin+'/tv/'+cur.id;
+  $('notes').value=draft.notes;drawStyle();$('ticker').value=draft.ticker;
+  $('wTitle').value=draft.wTitle||'';$('wSub').value=draft.wSub||'';
+}
+function all(){drawTvs();drawSlides();drawFields();drawState();push()}
+const changed=()=>{drawState();push()};
+
+function toast(t){$('toast').textContent=t;$('toast').classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').classList.remove('on'),2600)}
+function ask(text){return new Promise(r=>{$('dlgText').textContent=text;const d=$('dlg');d.showModal();
+  $('dlgYes').onclick=()=>{d.close();r(true)};$('dlgNo').onclick=()=>{d.close();r(false)}})}
+
+/* ---- TV list ---- */
+$('tvs').addEventListener('click',async e=>{
+  const b=e.target.closest('.tv');if(!b)return;
+  const t=db.tvs.find(x=>x.id===b.dataset.id);if(t===cur)return;
+  if(dirty()&&!await ask(`You have changes for ${cur.name} that aren't on the TV yet. Leave without updating?`))return;
+  cur=t;draft=clone(t.live);sel=0;editing=null;all();
+});
+const slug=n=>n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,30)||'tv';
+$('add').addEventListener('click',async()=>{
+  if(dirty()&&!await ask(`You have changes for ${cur.name} that aren't on the TV yet. Leave without updating?`))return;
+  $('newName').value='';$('newDlg').showModal();$('newName').focus();
+});
+$('newNo').addEventListener('click',()=>$('newDlg').close());
+$('newForm').addEventListener('submit',e=>{
+  e.preventDefault();const name=$('newName').value.trim();if(!name)return;
+  let id=slug(name),i=2;while(db.tvs.some(t=>t.id===id))id=slug(name)+'-'+i++;
+  db.tvs.push({id,name,created:Date.now(),updated:Date.now(),live:sample('Welcome','Edit this slide to get started.')});
+  Store.save(db);cur=db.tvs.at(-1);draft=clone(cur.live);sel=0;editing=null;$('newDlg').close();all();
+  document.querySelector('[data-tab=more]').click();
+});
+$('rename').addEventListener('change',()=>{cur.name=$('rename').value.trim()||cur.name;Store.save(db);drawTvs();$('tvName').textContent=cur.name});
+$('delTv').addEventListener('click',async()=>{
+  if(db.tvs.length<2)return toast('Keep at least one TV.');
+  if(!await ask(`Remove ${cur.name} from the list?`))return;
+  db.tvs=db.tvs.filter(t=>t!==cur);Store.save(db);cur=db.tvs[0];draft=clone(cur.live);sel=0;all();
+});
+
+$('copyUrl').addEventListener('click',()=>{const u=$('tvUrl').value;(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>toast('Address copied.'),()=>$('tvUrl').select())});
+$('openUrl').addEventListener('click',()=>window.open('/tv/'+cur.id,'_blank','noopener'));
+/* ---- Tabs ---- */
+document.querySelector('.tabs').addEventListener('click',e=>{
+  const b=e.target.closest('[data-tab]');if(!b)return;
+  document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-selected',x===b));
+  document.querySelectorAll('[data-pane]').forEach(p=>p.hidden=p.dataset.pane!==b.dataset.tab);
+});
+
+/* ---- Slides ---- */
+$('slides').addEventListener('click',e=>{
+  const row=e.target.closest('.slide');if(!row)return;
+  const i=+row.dataset.i,s=draft.slides,a=e.target.closest('[data-a]')?.dataset.a;
+  if(a==='del'){s.splice(i,1);sel=Math.max(0,Math.min(sel,s.length-1))}
+  else if(a==='up'&&i>0){[s[i-1],s[i]]=[s[i],s[i-1]];sel=i-1}
+  else if(a==='down'&&i<s.length-1){[s[i+1],s[i]]=[s[i],s[i+1]];sel=i+1}
+  else sel=i;
+  drawSlides();changed();
+});
+$('newSlide').addEventListener('click',()=>{draft.slides.push({title:'New slide',body:''});sel=draft.slides.length-1;drawSlides();changed();$('sTitle').select()});
+for(const f of['sTitle','sBody'])$(f).addEventListener('input',()=>{
+  const s=draft.slides[sel];if(!s)return;s.title=stars($('sTitle').value);s.body=$('sBody').value;
+  const row=$('slides').children[sel];row.querySelector('.t').innerHTML=`${esc(strip(s.title)||'Picture only')}<small>${esc(s.body)}</small>`;
+  if(!s.img)row.querySelector('.thumb').textContent=strip(s.title);changed();
+});
+function shrink(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{const k=Math.min(1,1920/im.width,1080/im.height),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',.8))};im.onerror=rej;im.src=u})}
+function shrinkPng(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{const k=Math.min(1,1000/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+    const g=c.getContext('2d');g.imageSmoothingEnabled=k<1;g.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/png'))};im.onerror=rej;im.src=u})}
+const SPOTS=[[12,18],[50,18],[88,18],[12,50],[50,50],[88,50],[12,80],[50,80],[88,80]];
+const SPOT_NAMES=['Top left','Top middle','Top right','Middle left','Center','Middle right','Bottom left','Bottom middle','Bottom right'];
+function drawPics(){
+  const s=draft.slides[sel];if(!s)return;
+  $('pics').innerHTML=(s.pics||[]).map((p,j)=>`<div class="pic" data-j="${j}"><img alt="">
+    <div><div class="sz">Size <input type="range" min="4" max="90" value="${p.w}" aria-label="Picture size"><span>${p.w}%</span></div>
+    <div class="spots" role="group" aria-label="Quick position">${SPOT_NAMES.map((n,k)=>`<button data-k="${k}" title="${n}" aria-label="${n}"></button>`).join('')}</div>
+    <div class="where">Or drag it in the preview</div></div>
+    <button class="sm" data-a="rm">Remove</button></div>`).join('');
+  $('pics').querySelectorAll('.pic>img').forEach((im,j)=>im.src=s.pics[j].src);
+}
+async function addTopPic(f){
+  if(!f||!f.type.startsWith('image/'))return toast('Please pick a picture file.');
+  const s=draft.slides[sel];if(!s)return;
+  toast('Uploading picture…');let src;try{src=await Store.upload(await shrinkPng(f))}catch(e){return toast('That picture could not be uploaded. '+e.message)}
+  (s.pics=s.pics||[]).push({src,x:85,y:70,w:16});
+  drawPics();changed();toast('Added. Drag it in the preview to place it.');
+}
+$('pick2').addEventListener('click',()=>$('file2').click());
+$('file2').addEventListener('change',()=>{addTopPic($('file2').files[0]);$('file2').value=''});
+const drop2=$('drop2');
+drop2.addEventListener('dragover',e=>{e.preventDefault();drop2.classList.add('over')});
+drop2.addEventListener('dragleave',()=>drop2.classList.remove('over'));
+drop2.addEventListener('drop',e=>{e.preventDefault();drop2.classList.remove('over');addTopPic(e.dataTransfer.files[0])});
+$('pics').addEventListener('input',e=>{
+  if(e.target.type!=='range')return;const row=e.target.closest('.pic'),p=draft.slides[sel].pics[row.dataset.j];
+  p.w=+e.target.value;row.querySelector('.sz span').textContent=p.w+'%';changed();
+});
+$('pics').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const s=draft.slides[sel],j=+b.closest('.pic').dataset.j;
+  if(b.dataset.a==='rm'){s.pics.splice(j,1);if(!s.pics.length)delete s.pics;drawPics()}
+  else if(b.dataset.k){[s.pics[j].x,s.pics[j].y]=SPOTS[b.dataset.k]}
+  changed();
+});
+addEventListener('message',e=>{
+  if(e.source!==frame.contentWindow||!e.data||e.data.type!=='lobby-move')return;
+  const p=draft.slides[e.data.slide]?.pics?.[e.data.pic];if(!p)return;
+  p.x=e.data.x;p.y=e.data.y;changed();
+});
+async function usePic(f){
+  if(!f||!f.type.startsWith('image/'))return toast('Please pick a picture file.');
+  const s=draft.slides[sel];if(!s)return;
+  toast('Uploading picture…');try{s.img=await Store.upload(await shrink(f))}catch(e){return toast('That picture could not be uploaded. '+e.message)}
+  drawSlides();changed();
+}
+$('pick').addEventListener('click',()=>$('file').click());
+$('file').addEventListener('change',()=>{usePic($('file').files[0]);$('file').value=''});
+$('noPic').addEventListener('click',()=>{delete draft.slides[sel].img;drawSlides();changed()});
+const drop=$('drop');
+drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('over')});
+drop.addEventListener('dragleave',()=>drop.classList.remove('over'));
+drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');usePic(e.dataTransfer.files[0])});
+
+/* ---- Other fields ---- */
+$('notes').addEventListener('input',()=>{draft.notes=$('notes').value;changed()});
+$('ticker').addEventListener('input',()=>{draft.ticker=$('ticker').value;changed()});
+$('wTitle').addEventListener('input',()=>{draft.wTitle=$('wTitle').value;changed()});
+$('wSub').addEventListener('input',()=>{draft.wSub=$('wSub').value;changed()});
+$('secs').addEventListener('change',()=>{draft.secs=Math.min(300,Math.max(3,+$('secs').value||10));$('secs').value=draft.secs;changed()});
+
+/* ---- Style ---- */
+const DEF={stage:'#071a2e',side:'#0a2540',ink:'#ffffff',accent:'#ff5c8a',hl:'#8fd3ff',tickink:'#071a2e',font:'Hanken Grotesk',size:'m',weight:'light',tr:'fade',tickSpeed:'normal',showSide:true,showClock:true,showToday:true,showCorner:true,showTicker:true,todayTitle:'Today'};
+const THEMES=[
+  ['Midnight',{stage:'#071a2e',side:'#0a2540',ink:'#ffffff',accent:'#ff5c8a',hl:'#8fd3ff',tickink:'#071a2e'}],
+  ['Daylight',{stage:'#ffffff',side:'#eef3f8',ink:'#14202e',accent:'#1f6feb',hl:'#1f6feb',tickink:'#ffffff'}],
+  ['Charcoal',{stage:'#1c1c1e',side:'#2a2a2d',ink:'#f5f5f5',accent:'#f2b705',hl:'#f2b705',tickink:'#1c1c1e'}],
+  ['Ocean',{stage:'#00405c',side:'#005f73',ink:'#ffffff',accent:'#ee9b00',hl:'#94d2bd',tickink:'#002b3d'}],
+  ['Berry',{stage:'#3d0c3f',side:'#521452',ink:'#fff4fb',accent:'#ffb703',hl:'#ff8fc7',tickink:'#3d0c3f'}],
+  ['Forest',{stage:'#123524',side:'#1b4332',ink:'#f1faee',accent:'#e9c46a',hl:'#95d5b2',tickink:'#123524'}],
+  ['Warm',{stage:'#fff8f0',side:'#f6e7d7',ink:'#3a2618',accent:'#d9480f',hl:'#d9480f',tickink:'#fff8f0'}],
+  ['High contrast',{stage:'#000000',side:'#000000',ink:'#ffffff',accent:'#ffff00',hl:'#ffff00',tickink:'#000000'}]];
+const COLORS=[['stage','Slide background'],['side','Side column'],['ink','Text'],['hl','Highlighted words'],['accent','Accent and ticker'],['tickink','Ticker text']];
+const FONTS=['Hanken Grotesk','Inter','Montserrat','Poppins','Nunito','Lato','Oswald','Bebas Neue','Merriweather','Playfair Display','Roboto Slab'];
+const st=()=>(draft.style=Object.assign({},DEF,draft.style||{}));
+function setSeg(seg,v){seg.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v))}
+$('themes').innerHTML=THEMES.map(([n,t],i)=>`<button class="theme" data-i="${i}"><i>${['stage','side','accent','hl'].map(k=>`<b style="background:${t[k]}"></b>`).join('')}</i><span>${n}</span></button>`).join('');
+$('colors').innerHTML=COLORS.map(([k,n])=>`<label><input type="color" data-c="${k}">${n}</label>`).join('');
+$('font').innerHTML=FONTS.map(f=>`<option style="font-family:'${f}'">${f}</option>`).join('');
+function drawStyle(){
+  const S=Object.assign({},DEF,draft.style||{});
+  document.querySelectorAll('[data-c]').forEach(i=>i.value=S[i.dataset.c]);
+  $('font').value=S.font;$('font').style.fontFamily=`'${S.font}'`;
+  document.querySelectorAll('.seg[data-key]').forEach(g=>setSeg(g,S[g.dataset.key]));
+  document.querySelectorAll('[data-show]').forEach(c=>c.checked=S[c.dataset.show]);
+  $('todayTitle').value=S.todayTitle;$('secs').value=draft.secs;
+}
+$('themes').addEventListener('click',e=>{const b=e.target.closest('.theme');if(!b)return;Object.assign(st(),THEMES[b.dataset.i][1]);drawStyle();changed()});
+$('colors').addEventListener('input',e=>{const i=e.target.closest('[data-c]');if(!i)return;st()[i.dataset.c]=i.value;changed()});
+$('font').addEventListener('change',()=>{st().font=$('font').value;$('font').style.fontFamily=`'${$('font').value}'`;changed()});
+document.querySelectorAll('.seg[data-key]').forEach(g=>g.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st()[g.dataset.key]=b.dataset.v;setSeg(g,b.dataset.v);changed()}));
+document.querySelectorAll('[data-show]').forEach(c=>c.addEventListener('change',()=>{st()[c.dataset.show]=c.checked;changed()}));
+$('todayTitle').addEventListener('input',()=>{st().todayTitle=$('todayTitle').value;changed()});
+
+/* ---- Per-slide options ---- */
+const cs=()=>draft.slides[sel];
+$('sSecs').addEventListener('change',()=>{const s=cs();if(!s)return;const v=+$('sSecs').value;if(v)s.secs=Math.min(300,Math.max(3,v));else delete s.secs;$('sSecs').value=s.secs||'';changed()});
+$('sAlign').addEventListener('click',e=>{const b=e.target.closest('button'),s=cs();if(!b||!s)return;if(b.dataset.v==='left')delete s.align;else s.align=b.dataset.v;setSeg($('sAlign'),b.dataset.v);changed()});
+$('sFit').addEventListener('click',e=>{const b=e.target.closest('button'),s=cs();if(!b||!s)return;if(b.dataset.v==='cover')delete s.fit;else s.fit=b.dataset.v;setSeg($('sFit'),b.dataset.v);changed()});
+$('sFull').addEventListener('change',()=>{const s=cs();if(!s)return;if($('sFull').checked)s.full=true;else delete s.full;changed()});
+for(const [on,pick,key] of [['sBgOn','sBg','bg'],['sColorOn','sColor','color']]){
+  const set=()=>{const s=cs();if(!s)return;if($(on).checked)s[key]=$(pick).value;else delete s[key];changed()};
+  $(on).addEventListener('change',set);
+  $(pick).addEventListener('input',()=>{$(on).checked=true;set()});
+}
+
+/* ---- Publish ---- */
+$('publish').addEventListener('click',()=>{
+  cur.live=clone(draft);cur.updated=Date.now();
+  if(editing&&cur.queue){cur.queue=cur.queue.filter(x=>x.at!==editing);if(!cur.queue.length)delete cur.queue}editing=null;
+  if(!Store.save(db))return toast('Could not save. Try a smaller picture.');
+  drawTvs();drawState();toast(`${cur.name} will show the new version within a few minutes.`);
+});
+
+/* ---- Schedule ---- */
+const pad=n=>String(n).padStart(2,'0');
+$('schedule').addEventListener('click',()=>{
+  const d=new Date();d.setDate(d.getDate()+((8-d.getDay())%7||7));// next Monday
+  if(editing&&editing>Date.now())d.setTime(editing);else d.setHours(8,0,0,0);
+  $('schDate').value=`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;$('schTime').value=`${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  $('schErr').textContent='';$('schDlg').showModal();
+});
+$('schNo').addEventListener('click',()=>$('schDlg').close());
+$('schOk').addEventListener('click',()=>{
+  const [y,m,dd]=$('schDate').value.split('-').map(Number),[h,mi]=($('schTime').value||'').split(':').map(Number);
+  if(!y||isNaN(h))return $('schErr').textContent='Pick a date and a time.';
+  const at=new Date(y,m-1,dd,h,mi).getTime();
+  if(at<=Date.now())return $('schErr').textContent='Pick a time in the future.';
+  if(editing)cur.queue=(cur.queue||[]).filter(x=>x.at!==editing);
+  (cur.queue=cur.queue||[]).push({at,content:clone(draft)});editing=at;
+  if(!Store.save(db)){cur.queue.pop();return $('schErr').textContent='Could not save. Try a smaller picture.'}
+  $('schDlg').close();drawTvs();drawState();toast(`Scheduled. ${cur.name} will switch ${when(at)}.`);
+});
+$('queue').addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;const at=+b.closest('.q').dataset.at,q=cur.queue.find(x=>x.at===at);
+  if(b.dataset.a==='cancel'){
+    if(!await ask(`Cancel the update scheduled for ${when(at)}?`))return;
+    cur.queue=cur.queue.filter(x=>x!==q);if(!cur.queue.length)delete cur.queue;Store.save(db);drawTvs();drawState();
+  }else{
+    if(dirty()&&!(cur.queue||[]).some(x=>JSON.stringify(x.content)===JSON.stringify(draft))&&!await ask('Open the scheduled version? Changes you haven\'t saved or scheduled will be lost.'))return;
+    draft=clone(q.content);sel=0;editing=at;drawSlides();drawFields();drawState();push();
+    toast('Editing the scheduled version. Changes here apply when you schedule or update again.');
+  }
+});
+setInterval(()=>{if(promote()){drawTvs();if(!dirty())drawState()}},30000);
+addEventListener('beforeunload',e=>{if(dirty()&&!(cur.queue||[]).some(x=>JSON.stringify(x.content)===JSON.stringify(draft)))e.preventDefault()});
+
+all();
+})();
+</script>
+</body>
+</html>

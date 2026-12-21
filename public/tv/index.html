@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV screen</title>
+<meta name="claude:search" content="A full-screen lobby TV display with a rotating slideshow, a live clock and date, a list of announcements, and a scrolling news ticker along the bottom. Press E or the gear to open a simple editor to add text or picture slides, announcements and ticker lines. Digital signage for a reception or waiting room screen.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--stage:#071a2e;--side:#0a2540;--ink:#fff;--accent:#ff5c8a;--hl:#8fd3ff;--tickink:#071a2e;--font:"Hanken Grotesk";--k:1;--hw:300}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--side);color:var(--ink);font:400 1.1vw/1.4 var(--font),system-ui,sans-serif;overflow:hidden;cursor:none}
+body.edit{cursor:auto}
+#tv{display:grid;transition:none;grid-template:1fr auto/minmax(0,7fr) minmax(0,3fr);height:100vh;width:100vw}
+
+/* Main slideshow */
+#stage{position:relative;overflow:hidden;background:var(--stage)}
+#tv.noside{grid-template-columns:minmax(0,1fr)}#tv.noside #side{display:none}
+.slide{position:absolute;top:0;right:0;bottom:0;left:0;opacity:0;transition:opacity 1.2s ease,transform 1.2s ease;display:flex;flex-direction:column;justify-content:flex-end;padding:5vw}
+.slide.on{opacity:1}
+#stage[data-tr=slide] .slide{transform:translateX(8%)}#stage[data-tr=slide] .slide.on{transform:none}
+#stage[data-tr=zoom] .slide{transform:scale(1.06)}#stage[data-tr=zoom] .slide.on{transform:none}
+#stage[data-tr=none] .slide{transition:none}
+.slide.center{align-items:center;text-align:center}.slide.center h1,.slide.center p{margin-left:auto;margin-right:auto}
+.slide img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover}
+.slide.pic{color:#fff}
+.slide img.placed{position:absolute;top:50%;left:50%;height:auto;object-fit:contain;transform:translate(-50%,-50%);z-index:2}
+.preview .slide img.placed{cursor:grab;outline:1px dashed rgba(255,255,255,.5)}
+.preview .slide img.placed.drag{cursor:grabbing;outline:2px solid #ff5c8a}
+.slide.full{position:fixed;z-index:10;background-color:var(--stage)}
+.slide.contain img:not(.placed){object-fit:contain}
+.slide.pic:not(.hastext)::after{display:none}
+.slide.pic::after{content:"";position:absolute;top:0;right:0;bottom:0;left:0;background:linear-gradient(transparent 50%,rgba(7,26,46,.85))}
+.slide h1,.slide p{position:relative;z-index:1;margin:0;max-width:44ch}
+.slide h1{font-weight:var(--hw);font-size:calc(4.6vw*var(--k));line-height:1.05;letter-spacing:-.01em}
+.slide p{font-size:calc(1.7vw*var(--k));opacity:.78;margin-top:1.2vw}
+.slide.text{justify-content:center;background-image:radial-gradient(circle at 85% 20%,rgba(255,255,255,.08),transparent 60%)}
+.slide.text h1{font-size:calc(5.4vw*var(--k))}
+.slide h1 b{color:var(--hl);font-weight:inherit}
+#dots{position:absolute;left:5vw;bottom:2vw;display:flex;gap:.6vw;z-index:2}
+#dots i{width:2.4vw;height:.3vw;background:rgba(255,255,255,.25);border-radius:1px}
+#dots i.on{background:var(--accent)}
+
+/* Side column */
+#side{display:flex;flex-direction:column;padding:3vw 2.6vw;gap:2.4vw;border-left:1px solid rgba(255,255,255,.1)}
+#time{font-weight:300;font-size:6vw;line-height:1}
+#date{font-size:1.5vw;color:var(--hl);margin-top:.6vw}
+#side h2{font-size:1.1vw;font-weight:600;opacity:.72;margin:0 0 1vw}
+#notes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:1.4vw}
+#notes li{padding-left:1vw;border-left:.25vw solid var(--accent)}
+#notes b{display:block;font-weight:600;font-size:calc(1.35vw*var(--k))}
+#notes span{opacity:.72;font-size:calc(1.1vw*var(--k))}
+#welcome{margin-top:auto;font-size:1.3vw}#welcome em{font-style:normal;opacity:.72}
+#welcome strong{display:block;color:var(--ink);font-size:2vw;font-weight:600}
+
+/* Ticker */
+#ticker{grid-column:1/-1;background:var(--accent);color:var(--tickink);font-weight:600;font-size:1.6vw;overflow:hidden;white-space:nowrap;padding:.8vw 0}
+#tick{display:inline-block;padding-left:100%;animation:run linear infinite}
+#tick span{margin-right:5vw}
+@keyframes run{to{transform:translateX(-100%)}}
+@media(prefers-reduced-motion:reduce){#tick{animation:none;padding-left:2vw}.slide{transition:none}}
+
+/* Editor */
+#gear{position:fixed;top:1vw;right:1vw;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.08);color:#fff;font-size:22px;cursor:pointer;opacity:0;transition:opacity .3s}
+body:hover #gear,#gear:focus{opacity:1}
+#ed{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(4,15,28,.92);display:none;overflow:auto;font-size:16px;padding:32px 16px}
+#ed.open{display:block}
+#ed .box{max-width:900px;margin:0 auto;background:#0f2f52;border-radius:12px;padding:28px}
+#ed h2{margin:0 0 4px;font-size:28px;font-weight:600}
+#ed h3{margin:28px 0 8px;font-size:18px;color:var(--sky)}
+#ed .hint{color:var(--mute);margin:0 0 12px;font-size:15px}
+#ed label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+#ed input,#ed textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:8px;border:1px solid #2b5785;background:#0a2540;color:#fff}
+#ed textarea{min-height:90px;resize:vertical}
+#ed button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:8px;border:0;cursor:pointer;background:#1d4a78;color:#fff}
+#ed button.go{background:var(--pink);color:var(--deep);font-weight:700}
+#ed button:focus-visible,#ed input:focus-visible,#ed textarea:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.item{display:flex;gap:12px;align-items:center;padding:10px;border-radius:8px;background:#0a2540;margin-bottom:8px}
+.item img{width:96px;height:54px;object-fit:cover;border-radius:4px}
+.item .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item button{min-height:36px;padding:0 10px}
+#msg{color:var(--sky);font-size:14px;min-height:20px}
+</style>
+</head>
+<body>
+<div id="tv">
+  <section id="stage" aria-live="polite"><div id="dots"></div></section>
+  <aside id="side">
+    <div><div id="time">--:--</div><div id="date"></div></div>
+    <div><h2>Today</h2><ul id="notes"></ul></div>
+    <div id="welcome"></div>
+  </aside>
+  <div id="ticker"><div id="tick"></div></div>
+</div>
+
+<button id="gear" title="Edit display (E)" aria-label="Edit display">⚙</button>
+
+<div id="ed" role="dialog" aria-label="Edit display">
+  <div class="box">
+    <h2>Edit the lobby display</h2>
+    <p class="hint">Changes save in this browser and show on screen right away. To update the TV, click “Save file for the TV” at the bottom and upload that file. Press E or Escape to close.</p>
+
+    <h3>Slides</h3>
+    <div id="slideList"></div>
+    <label for="sTitle">Headline</label><input id="sTitle" placeholder="Welcome to our office">
+    <label for="sBody">Smaller line (optional)</label><input id="sBody" placeholder="Please check in at the front desk">
+    <label for="sImg">Picture (optional, JPG or PNG)</label><input id="sImg" type="file" accept="image/*">
+    <div class="row" style="margin-top:12px"><button class="go" id="addSlide">Add slide</button></div>
+    <label for="secs">Seconds per slide</label><input id="secs" type="number" min="3" max="120" style="width:120px">
+
+    <h3>Today list</h3>
+    <p class="hint">One per line. Put a dash between the main text and the detail, like: Team lunch - 12:30 in the kitchen</p>
+    <textarea id="notesIn"></textarea>
+
+    <h3>Ticker</h3>
+    <p class="hint">One message per line.</p>
+    <textarea id="tickIn"></textarea>
+
+    <h3>Bottom corner</h3>
+    <label for="wTitle">Big line</label><input id="wTitle">
+    <label for="wSub">Small line</label><input id="wSub">
+
+    <div class="row" style="margin-top:24px">
+      <button class="go" id="save">Save and close</button>
+      <button id="reset">Reset to sample content</button>
+      <button id="export">Save file for the TV</button>
+    </div>
+    <div id="msg"></div>
+  </div>
+</div>
+
+<script type="application/json" id="content">null</script>
+<script>
+{
+const SRC='<!DOCTYPE html>\n'+document.documentElement.outerHTML;
+const KEY='lobby-display-v1';
+const SAMPLE={
+  secs:10,
+  slides:[
+    {title:'Welcome! <b>We’re glad you’re here.</b>',body:'Please check in at the front desk and we’ll be right with you.'},
+    {title:'Holiday hours',body:'Closed Dec 24 to 26 and Jan 1. Open regular hours every other day.'},
+    {title:'Free Wi‑Fi for guests',body:'Network: Guest   ·   Ask the front desk for today’s password.'}
+  ],
+  notes:'Team standup - 9:00 in the main conference room\nClient visit - 11:30, Acme Co.\nFriday lunch - 12:30 in the kitchen',
+  ticker:'Welcome to our lobby\nHappy holidays from all of us\nRemember to sign the visitor log',
+  wTitle:'Welcome',
+  wSub:'Sample content. Press E to edit.'
+};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// headlines allow <b> for a highlight colour, nothing else
+const head=s=>esc(s).replace(/&lt;b&gt;/g,'<b>').replace(/&lt;\/b&gt;/g,'</b>');
+const $=id=>document.getElementById(id);
+
+let data;
+let baked=null;
+try{baked=JSON.parse(document.getElementById('content').textContent)}catch(e){}
+try{data=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+// content saved into the file wins unless this browser has newer edits
+if(baked&&baked.slides&&(!data||!data.slides||(data.saved||0)<(baked.saved||0)))data=baked;
+if(!data||!data.slides)data=JSON.parse(JSON.stringify(SAMPLE));
+const store=()=>{data.saved=Date.now();try{localStorage.setItem(KEY,JSON.stringify(data));return true}catch(e){return false}};
+// On a real TV the address is /tv/<tv-id>; content comes from the server
+const TVID=(location.pathname.match(/^\/tv\/([a-z0-9-]+)/)||[])[1];
+const CACHE='tv-cache-'+TVID;
+if(TVID){
+  data=null;try{data=JSON.parse(localStorage.getItem(CACHE))}catch(e){}
+  if(!data||!data.slides)data={secs:10,slides:[{title:'Loading…'}],notes:'',ticker:'',wTitle:'',wSub:''};
+}
+
+const PREVIEW=location.hash==='#preview';
+/* ---- Slideshow ---- */
+let idx=0,timer;
+function renderSlides(){
+  const st=$('stage');
+  st.querySelectorAll('.slide').forEach(n=>n.remove());
+  const list=data.slides.length?data.slides:[{title:'Add a slide',body:'Press E to open the editor.'}];
+  list.forEach((s,i)=>{
+    const d=document.createElement('div');
+    d.className='slide '+(s.img?'pic':'text')+(s.align==='center'?' center':'')+(s.full?' full':'')+(s.fit==='contain'?' contain':'')+(s.title||s.body?' hastext':'');
+    if(s.bg)d.style.backgroundColor=s.bg;
+    if(s.color)d.style.color=s.color;
+    d.innerHTML=(s.img?'<img alt="">':'')+(s.title?`<h1>${head(s.title)}</h1>`:'')+(s.body?`<p>${esc(s.body)}</p>`:'');
+    if(s.img)d.querySelector('img').src=s.img;
+    (s.pics||[]).forEach((p,j)=>{
+      const im=document.createElement('img');im.className='placed';im.alt='';im.src=p.src;im.dataset.j=j;
+      im.style.left=Math.min(100-p.w/2,Math.max(p.w/2,p.x))+'%';im.style.top=p.y+'%';im.style.width=p.w+'%';
+      d.appendChild(im);
+    });
+    st.insertBefore(d,$('dots'));
+  });
+  $('dots').innerHTML=list.length>1?list.map(()=>'<i></i>').join(''):'';
+  idx=0;show();
+  const next=()=>{clearTimeout(timer);const s=list[idx]||{};
+    timer=setTimeout(()=>{idx=(idx+1)%list.length;show();next()},Math.max(3,+(s.secs||data.secs)||10)*1000)};
+  if(!PREVIEW)next();
+}
+/* ---- Look and feel ---- */
+const FONTS={'Hanken Grotesk':'300;400;600;700','Inter':'300;400;600;700','Montserrat':'300;400;600;700','Poppins':'300;400;600;700','Nunito':'300;400;600;700','Lato':'300;400;700','Oswald':'300;400;600;700','Bebas Neue':'400','Merriweather':'300;400;700','Playfair Display':'400;600;700','Roboto Slab':'300;400;600;700'};
+const DEF_STYLE={stage:'#071a2e',side:'#0a2540',ink:'#ffffff',accent:'#ff5c8a',hl:'#8fd3ff',tickink:'#071a2e',font:'Hanken Grotesk',size:'m',weight:'light',tr:'fade',tickSpeed:'normal',showSide:true,showClock:true,showToday:true,showCorner:true,showTicker:true,todayTitle:'Today'};
+function applyStyle(){
+  const st=Object.assign({},DEF_STYLE,data.style||{}),R=document.documentElement.style;
+  for(const k of['stage','side','ink','accent','hl','tickink'])R.setProperty('--'+k,st[k]);
+  const f=FONTS[st.font]?st.font:'Hanken Grotesk';
+  R.setProperty('--font',`"${f}"`);
+  R.setProperty('--k',{s:.85,m:1,l:1.2}[st.size]||1);
+  R.setProperty('--hw',st.weight==='bold'?(f==='Bebas Neue'?400:700):(FONTS[f].startsWith('300')?300:400));
+  let l=document.getElementById('gf');
+  const href=`https://fonts.googleapis.com/css2?family=${f.replace(/ /g,'+')}:wght@${FONTS[f]}&display=swap`;
+  if(!l){l=document.createElement('link');l.id='gf';l.rel='stylesheet';document.head.appendChild(l)}
+  if(l.href!==href)l.href=href;
+  $('stage').dataset.tr=st.tr;
+  $('tv').classList.toggle('noside',!st.showSide);
+  $('time').parentNode.style.display=st.showClock?'':'none';
+  $('notes').parentNode.style.display=st.showToday?'':'none';
+  $('notes').parentNode.querySelector('h2').textContent=st.todayTitle||'';
+  $('welcome').style.display=st.showCorner?'':'none';
+  $('ticker').hidden=!st.showTicker;
+  $('tick').dataset.speed=st.tickSpeed;
+}
+function show(){
+  document.querySelectorAll('.slide').forEach((n,i)=>n.classList.toggle('on',i===idx));
+  document.querySelectorAll('#dots i').forEach((n,i)=>n.classList.toggle('on',i===idx));
+}
+
+/* ---- Side + ticker ---- */
+function renderSide(){
+  $('notes').innerHTML=data.notes.split('\n').filter(l=>l.trim()).map(l=>{
+    const [a,...b]=l.split(' - ');
+    return `<li><b>${esc(a.trim())}</b>${b.length?`<span>${esc(b.join(' - ').trim())}</span>`:''}</li>`;
+  }).join('');
+  $('welcome').innerHTML=`<strong>${esc(data.wTitle||'')}</strong><em>${esc(data.wSub||'')}</em>`;
+  const lines=data.ticker.split('\n').filter(l=>l.trim());
+  $('tick').innerHTML=lines.map(l=>`<span>${esc(l)}</span>`).join('');
+  $('ticker').style.display=lines.length?'':'none';applyStyle();
+  const sp={slow:1.6,normal:1,fast:.6}[(data.style||{}).tickSpeed]||1;
+  $('tick').style.animationDuration=Math.max(20,lines.join('').length*0.35)*sp+'s';
+}
+function clock(){
+  const n=new Date();
+  $('time').textContent=n.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+  $('date').textContent=n.toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'});
+}
+
+/* ---- Editor ---- */
+function renderList(){
+  $('slideList').innerHTML=data.slides.map((s,i)=>`<div class="item">${s.img?'<img alt="">':''}<div class="t">${esc((s.title||'(picture only)').replace(/<\/?b>/g,''))}</div>
+    <button data-a="up" data-i="${i}" aria-label="Move up">↑</button><button data-a="down" data-i="${i}" aria-label="Move down">↓</button><button data-a="del" data-i="${i}">Remove</button></div>`).join('')||'<p class="hint">No slides yet.</p>';
+  $('slideList').querySelectorAll('.item').forEach((n,i)=>{const im=n.querySelector('img');if(im)im.src=data.slides[i].img});
+}
+function openEd(){
+  $('secs').value=data.secs;$('notesIn').value=data.notes;$('tickIn').value=data.ticker;
+  $('wTitle').value=data.wTitle||'';$('wSub').value=data.wSub||'';
+  $('msg').textContent='';renderList();
+  document.body.classList.add('edit');$('ed').classList.add('open');$('sTitle').focus();
+}
+function closeEd(){$('ed').classList.remove('open');document.body.classList.remove('edit')}
+function apply(){
+  data.secs=Math.min(120,Math.max(3,+$('secs').value||10));
+  data.notes=$('notesIn').value;data.ticker=$('tickIn').value;
+  data.wTitle=$('wTitle').value;data.wSub=$('wSub').value;
+  const ok=store();renderSlides();renderSide();return ok;
+}
+// shrink pictures so several fit in browser storage
+function shrink(file){
+  return new Promise((res,rej)=>{
+    const r=new FileReader();
+    r.onload=()=>{const im=new Image();im.onload=()=>{
+      const sc=Math.min(1,1920/im.width,1080/im.height),c=document.createElement('canvas');
+      c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);
+      c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+      res(c.toDataURL('image/jpeg',0.8));
+    };im.onerror=rej;im.src=r.result};
+    r.onerror=rej;r.readAsDataURL(file);
+  });
+}
+$('addSlide').addEventListener('click',async()=>{
+  const t=$('sTitle').value.trim(),b=$('sBody').value.trim(),f=$('sImg').files[0];
+  if(!t&&!b&&!f){$('msg').textContent='Type a headline or pick a picture first.';return}
+  const s={title:t,body:b};
+  if(f){try{s.img=await shrink(f)}catch(e){$('msg').textContent='That picture could not be read.';return}}
+  data.slides.push(s);
+  if(!store()){data.slides.pop();$('msg').textContent='Storage is full. Remove a picture slide and try again.';return}
+  $('sTitle').value='';$('sBody').value='';$('sImg').value='';
+  renderList();renderSlides();$('msg').textContent='Slide added.';
+});
+$('slideList').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const i=+b.dataset.i,s=data.slides;
+  if(b.dataset.a==='del')s.splice(i,1);
+  if(b.dataset.a==='up'&&i>0)[s[i-1],s[i]]=[s[i],s[i-1]];
+  if(b.dataset.a==='down'&&i<s.length-1)[s[i+1],s[i]]=[s[i],s[i+1]];
+  store();renderList();renderSlides();
+});
+$('save').addEventListener('click',()=>{if(apply())closeEd();else $('msg').textContent='Could not save in this browser.'});
+$('reset').addEventListener('click',()=>{
+  if($('reset').dataset.sure){data=JSON.parse(JSON.stringify(SAMPLE));store();renderSlides();renderSide();openEd();$('reset').textContent='Reset to sample content';delete $('reset').dataset.sure}
+  else{$('reset').dataset.sure=1;$('reset').textContent='Click again to erase your content'}
+});
+$('gear').addEventListener('click',openEd);
+if(TVID)$('gear').hidden=true;
+if(PREVIEW){$('gear').hidden=true;document.body.classList.add('preview')}
+// In the panel's preview, pictures on top can be dragged into place
+let drag=null;
+$('stage').addEventListener('pointerdown',e=>{
+  const im=e.target.closest('img.placed');if(!PREVIEW||!im)return;
+  e.preventDefault();im.setPointerCapture(e.pointerId);drag=im;im.classList.add('drag');
+});
+$('stage').addEventListener('pointermove',e=>{
+  if(!drag)return;const b=$('stage').getBoundingClientRect();
+  const x=Math.max(0,Math.min(100,(e.clientX-b.left)/b.width*100)),y=Math.max(0,Math.min(100,(e.clientY-b.top)/b.height*100));
+  drag.style.left=x+'%';drag.style.top=y+'%';drag.dataset.x=x;drag.dataset.y=y;
+});
+const endDrag=()=>{
+  if(!drag)return;const im=drag;drag=null;im.classList.remove('drag');
+  if(im.dataset.x)parent.postMessage({type:'lobby-move',slide:idx,pic:+im.dataset.j,x:Math.round(+im.dataset.x*10)/10,y:Math.round(+im.dataset.y*10)/10},'*');
+};
+$('stage').addEventListener('pointerup',endDrag);$('stage').addEventListener('pointercancel',endDrag);
+// The control panel shows this page in a frame and sends content to preview
+addEventListener('message',e=>{
+  if(e.source!==parent||!e.data||e.data.type!=='lobby-preview')return;
+  data=e.data.content;renderSlides();renderSide();
+  if(e.data.slide!=null){idx=Math.min(e.data.slide,document.querySelectorAll('.slide').length-1);show()}
+});
+addEventListener('keydown',e=>{
+  if(TVID)return;
+  if(e.target.matches('input,textarea'))return e.key==='Escape'&&closeEd();
+  if(e.key==='e'||e.key==='E')$('ed').classList.contains('open')?closeEd():openEd();
+  if(e.key==='Escape')closeEd();
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){const n=document.querySelectorAll('.slide').length;idx=(idx+(e.key==='ArrowRight'?1:n-1))%n;show()}
+  if(e.key==='f'||e.key==='F')document.documentElement.requestFullscreen?.().catch(()=>{});
+});
+
+$('export').addEventListener('click',()=>{
+  apply();
+  const json=JSON.stringify(data).replace(/</g,'\\u003c');
+  const out=SRC.replace(/(<script type="application\/json" id="content">)[\s\S]*?(<\/script>)/,(m,a,b)=>a+json+b);
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([out],{type:'text/html'}));
+  a.download='index.html';document.body.appendChild(a);a.click();a.remove();
+  $('msg').textContent='Saved index.html to your Downloads. Upload it to replace the one the TV shows.';
+});
+
+// When hosted online, check every 5 minutes for a new version and reload if it changed
+if(/^https?:/.test(location.protocol)){
+  let first=null;
+  const check=()=>fetch(location.href,{cache:'no-store'}).then(r=>r.ok?r.text():null).then(t=>{
+    if(!t)return;if(first===null)first=t;else if(t!==first&&!$('ed').classList.contains('open'))location.reload();
+  }).catch(()=>{});
+  check();setInterval(check,5*60*1000);
+}
+
+renderSlides();renderSide();clock();setInterval(clock,1000);
+
+if(TVID){
+  let version=null;
+  const pull=()=>fetch('/api/screen/'+TVID,{cache:'no-store'}).then(r=>{
+    if(r.status===404){
+      if(version!=='missing'){version='missing';data={secs:10,slides:[{title:'This TV isn’t set up yet',body:'Add a TV called “'+TVID+'” in the control panel, or check the address.'}],notes:'',ticker:'',wTitle:'',wSub:''};renderSlides();renderSide()}
+      return;
+    }
+    if(!r.ok)return;
+    return r.json().then(j=>{
+      if(j.version===version||!j.content)return;
+      version=j.version;data=j.content;renderSlides();renderSide();
+      try{localStorage.setItem(CACHE,JSON.stringify(data))}catch(e){}
+    });
+  }).catch(()=>{}); // offline: keep showing what we have
+  pull();setInterval(pull,60*1000);
+}
+}
+</script>
+</body>
+</html>
