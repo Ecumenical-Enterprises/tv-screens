@@ -43,8 +43,14 @@ export function makeApi({ tvs, images, password }) {
     try {
       // ---- Public: what the TVs read ----
       if (route === 'screen' && m === 'GET') {
-        if (!ID.test(arg || '')) return json({ error: 'Unknown TV' }, 404)
-        const tv = await tvs.get(`tv/${arg}`, { type: 'json' })
+        // The TV's address is <tv-id>-<secret key>, so it can't be guessed
+        const code = arg || ''
+        if (!/^[a-z0-9][a-z0-9-]{0,70}$/.test(code)) return json({ error: 'Unknown TV' }, 404)
+        const cut = code.lastIndexOf('-')
+        const id = cut > 0 ? code.slice(0, cut) : code
+        const key = cut > 0 ? code.slice(cut + 1) : ''
+        let tv = ID.test(id) ? await tvs.get(`tv/${id}`, { type: 'json' }) : null
+        if (tv && !(tv.key && timingSafeEqual(sha(key), sha(tv.key)))) tv = null
         if (!tv) return json({ error: 'Unknown TV' }, 404)
         return json({ name: tv.name, ...resolve(tv) })
       }

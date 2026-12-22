@@ -194,8 +194,9 @@ dialog::backdrop{background:rgba(10,37,64,.5)}
         <section class="pane" data-pane="more" hidden>
           <label for="wTitle">Bottom corner, big line</label><input id="wTitle">
           <label for="wSub">Bottom corner, small line</label><input id="wSub">
-          <label for="tvUrl">Address for this TV <span style="font-weight:400">(type it into the TV's URL Launcher)</span></label>
+          <label for="tvUrl">Address for this TV <span style="font-weight:400">(type it into the TV's URL Launcher; keep it private)</span></label>
           <div class="row" style="margin-top:0"><input id="tvUrl" readonly style="flex:1"><button id="copyUrl">Copy</button><button id="openUrl">Open</button></div>
+          <div class="row"><button class="sm" id="newUrl">Make a new address</button></div>
           <label for="rename">TV name</label><input id="rename">
           <div class="row"><button id="delTv">Remove this TV</button></div>
         </section>
@@ -235,6 +236,8 @@ const clone=o=>JSON.parse(JSON.stringify(o));
 const sample=(title,body)=>({secs:10,slides:[{title,body}],
   notes:'Team standup - 9:00 in the main conference room',ticker:'Welcome!',wTitle:'Welcome',wSub:'Please check in at the front desk'});
 const PW='tv-panel-key';
+const newKey=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('');
+const tvPath=t=>'/tv/'+t.id+'-'+t.key;
 $('pwDlg').addEventListener('cancel',e=>e.preventDefault());
 const Store={
   key:(()=>{try{return localStorage.getItem(PW)||''}catch(e){return''}})(),
@@ -256,6 +259,7 @@ const Store={
     if(!tvs.length){
       tvs=[{id:'lobby',name:'Lobby TV',created:Date.now(),updated:Date.now(),live:sample('Welcome! <b>We’re glad you’re here.</b>','Please check in at the front desk.')}];
     }else tvs.forEach(t=>this.saved.set(t.id,JSON.stringify(t)));
+    tvs.forEach(t=>{if(!t.key)t.key=newKey()});// every TV address gets a secret part
     const db={tvs};setTimeout(()=>this.save(db));return db;
   },
   // Sends only the TVs that changed since the last save, one request at a time
@@ -331,7 +335,7 @@ function drawSlides(){
     $('sBgOn').checked=!!s.bg;if(s.bg)$('sBg').value=s.bg;$('sColorOn').checked=!!s.color;if(s.color)$('sColor').value=s.color}
 }
 function drawFields(){
-  $('tvName').textContent=cur.name;$('rename').value=cur.name;$('tvUrl').value=location.origin+'/tv/'+cur.id;
+  $('tvName').textContent=cur.name;$('rename').value=cur.name;$('tvUrl').value=location.origin+tvPath(cur);
   $('notes').value=draft.notes;drawStyle();$('ticker').value=draft.ticker;
   $('wTitle').value=draft.wTitle||'';$('wSub').value=draft.wSub||'';
 }
@@ -358,7 +362,7 @@ $('newNo').addEventListener('click',()=>$('newDlg').close());
 $('newForm').addEventListener('submit',e=>{
   e.preventDefault();const name=$('newName').value.trim();if(!name)return;
   let id=slug(name),i=2;while(db.tvs.some(t=>t.id===id))id=slug(name)+'-'+i++;
-  db.tvs.push({id,name,created:Date.now(),updated:Date.now(),live:sample('Welcome','Edit this slide to get started.')});
+  db.tvs.push({id,key:newKey(),name,created:Date.now(),updated:Date.now(),live:sample('Welcome','Edit this slide to get started.')});
   Store.save(db);cur=db.tvs.at(-1);draft=clone(cur.live);sel=0;editing=null;$('newDlg').close();all();
   document.querySelector('[data-tab=more]').click();
 });
@@ -370,7 +374,11 @@ $('delTv').addEventListener('click',async()=>{
 });
 
 $('copyUrl').addEventListener('click',()=>{const u=$('tvUrl').value;(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>toast('Address copied.'),()=>$('tvUrl').select())});
-$('openUrl').addEventListener('click',()=>window.open('/tv/'+cur.id,'_blank','noopener'));
+$('openUrl').addEventListener('click',()=>window.open(tvPath(cur),'_blank','noopener'));
+$('newUrl').addEventListener('click',async()=>{
+  if(!await ask(`Give ${cur.name} a new address? The old one stops working, so you'll need to enter the new one on the TV.`))return;
+  cur.key=newKey();Store.save(db);drawFields();toast('New address made. Enter it on the TV.');
+});
 /* ---- Tabs ---- */
 document.querySelector('.tabs').addEventListener('click',e=>{
   const b=e.target.closest('[data-tab]');if(!b)return;

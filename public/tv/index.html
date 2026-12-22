@@ -359,7 +359,7 @@ if(TVID){
   let version=null;
   const pull=()=>fetch('/api/screen/'+TVID,{cache:'no-store'}).then(r=>{
     if(r.status===404){
-      if(version!=='missing'){version='missing';data={secs:10,slides:[{title:'This TV isn’t set up yet',body:'Add a TV called “'+TVID+'” in the control panel, or check the address.'}],notes:'',ticker:'',wTitle:'',wSub:''};renderSlides();renderSide()}
+      if(version!=='missing'){version='missing';data={secs:10,slides:[{title:'This address isn’t working',body:'Check the address under More in the control panel. It may have been changed.'}],notes:'',ticker:'',wTitle:'',wSub:''};renderSlides();renderSide()}
       return;
     }
     if(!r.ok)return;

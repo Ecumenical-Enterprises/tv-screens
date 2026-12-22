@@ -30,7 +30,7 @@ assert.equal(r.status, 200)
 r = await call('GET', '/api/tvs')
 assert.equal(r.status, 401, 'list needs password')
 
-const tv = { id: 'lobby', name: 'Lobby TV', created: 1, updated: 100, live: { slides: [{ title: 'Now' }] } }
+const tv = { id: 'lobby', key: 'k7q2x9ab', name: 'Lobby TV', created: 1, updated: 100, live: { slides: [{ title: 'Now' }] } }
 r = await call('PUT', '/api/tvs/lobby', { key: 'secret', body: JSON.stringify(tv) })
 assert.equal(r.status, 200)
 r = await call('PUT', '/api/tvs/Bad_Id', { key: 'secret', body: JSON.stringify(tv) })
@@ -41,7 +41,9 @@ assert.equal(r.status, 400, 'id in body must match')
 r = await call('GET', '/api/tvs', { key: 'secret' })
 assert.deepEqual((await r.json()).map((t) => t.id), ['lobby'])
 
-r = await call('GET', '/api/screen/lobby')
+assert.equal((await call('GET', '/api/screen/lobby')).status, 404, 'address without the key is refused')
+assert.equal((await call('GET', '/api/screen/lobby-wrongkey')).status, 404, 'wrong key is refused')
+r = await call('GET', '/api/screen/lobby-k7q2x9ab')
 let s = await r.json()
 assert.equal(s.content.slides[0].title, 'Now')
 assert.equal(s.version, 'lobby:100')
@@ -53,7 +55,7 @@ const sched = { ...tv, queue: [{ at: now - 1000, content: { slides: [{ title: 'D
 assert.equal(resolve(sched, now).content.slides[0].title, 'Due')
 assert.equal(resolve({ ...tv, queue: [sched.queue[1]] }, now).content.slides[0].title, 'Now')
 await call('PUT', '/api/tvs/lobby', { key: 'secret', body: JSON.stringify(sched) })
-s = await (await call('GET', '/api/screen/lobby')).json()
+s = await (await call('GET', '/api/screen/lobby-k7q2x9ab')).json()
 assert.equal(s.content.slides[0].title, 'Due')
 
 // Pictures
@@ -71,7 +73,7 @@ assert.equal((await call('POST', '/api/images', { body: png, type: 'image/png' }
 
 r = await call('DELETE', '/api/tvs/lobby', { key: 'secret' })
 assert.equal(r.status, 200)
-assert.equal((await call('GET', '/api/screen/lobby')).status, 404)
+assert.equal((await call('GET', '/api/screen/lobby-k7q2x9ab')).status, 404)
 
 // Lockout after 5 wrong passwords from the same address
 const locked = makeApi({ tvs: memStore(), images: memStore(), password: 'secret' })

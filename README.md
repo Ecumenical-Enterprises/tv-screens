@@ -4,7 +4,7 @@ A simple system for the lobby TVs. Staff change what each TV shows from a web
 control panel, and the TVs pick up the change on their own.
 
 - **Control panel:** `https://<your-site>.netlify.app/admin/`
-- **Each TV:** `https://<your-site>.netlify.app/tv/<tv-id>` (the panel shows each TV's exact address under **More**)
+- **Each TV:** `https://<your-site>.netlify.app/tv/<tv-id>-<secret>`. The panel shows each TV's exact address under **More**. The secret part keeps the address from being guessed; **Make a new address** replaces it if it leaks.
 
 ## How it works
 
