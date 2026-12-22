@@ -6,6 +6,8 @@ const ID = /^[a-z0-9][a-z0-9-]{0,39}$/
 const IMG_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 const MAX_IMG = 4 * 1024 * 1024
 const MAX_TV = 1024 * 1024
+const MAX_TRIES = 5
+const LOCK_MS = 15 * 60 * 1000
 
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), {
@@ -60,7 +62,20 @@ export function makeApi({ tvs, images, password }) {
 
       // ---- Everything below needs the panel password ----
       if (!password) return json({ error: 'The PANEL_PASSWORD setting is missing in Netlify.' }, 500)
-      if (!authed(req)) return json({ error: 'Wrong password' }, 401)
+      // Lock out an address for 15 minutes after 5 wrong passwords
+      const ip = (req.headers.get('x-nf-client-connection-ip') || 'unknown').replace(/[^0-9a-fA-F.:]/g, '')
+      const lockKey = `lock/${ip}`
+      const lock = (await tvs.get(lockKey, { type: 'json' })) || { n: 0, at: 0 }
+      const now = Date.now()
+      if (lock.n >= MAX_TRIES && now - lock.at < LOCK_MS) {
+        return json({ error: 'Too many wrong passwords. Try again in 15 minutes.' }, 429)
+      }
+      if (!authed(req)) {
+        const n = now - lock.at < LOCK_MS ? lock.n + 1 : 1
+        await tvs.setJSON(lockKey, { n, at: now })
+        return json({ error: 'Wrong password' }, 401)
+      }
+      if (lock.n) await tvs.delete(lockKey)
 
       if (route === 'login' && m === 'POST') return json({ ok: true })
 

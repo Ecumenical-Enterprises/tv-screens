@@ -73,6 +73,14 @@ r = await call('DELETE', '/api/tvs/lobby', { key: 'secret' })
 assert.equal(r.status, 200)
 assert.equal((await call('GET', '/api/screen/lobby')).status, 404)
 
+// Lockout after 5 wrong passwords from the same address
+const locked = makeApi({ tvs: memStore(), images: memStore(), password: 'secret' })
+const tryKey = (k) => locked(new Request('https://x.test/api/login', { method: 'POST', headers: { 'x-panel-key': k, 'x-nf-client-connection-ip': '1.2.3.4' } }))
+for (let i = 0; i < 5; i++) assert.equal((await tryKey('bad')).status, 401)
+assert.equal((await tryKey('secret')).status, 429, 'locked even with the right password')
+const other = await locked(new Request('https://x.test/api/login', { method: 'POST', headers: { 'x-panel-key': 'secret', 'x-nf-client-connection-ip': '5.6.7.8' } }))
+assert.equal(other.status, 200, 'other addresses unaffected')
+
 // No password configured: panel calls refuse, TVs still answer
 const open = makeApi({ tvs: memStore(), images: memStore(), password: '' })
 assert.equal((await open(new Request('https://x.test/api/login', { method: 'POST' }))).status, 500)
