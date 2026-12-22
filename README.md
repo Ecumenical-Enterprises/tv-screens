@@ -19,6 +19,14 @@ control panel, and the TVs pick up the change on their own.
 2. In **Project configuration → Environment variables**, add `PANEL_PASSWORD` with the password staff will use. Then go to **Deploys → Trigger deploy → Deploy project** so it takes effect.
 3. Open `/admin/` on the site address and sign in.
 
+## Changing the panel password
+
+1. In Netlify, open the project and find **Environment variables** (under **Manage**, or **Project configuration**).
+2. Edit **PANEL_PASSWORD** and save.
+3. Redeploy: **Deploys → Trigger deploy → Deploy project** (or **Retry deploy** on the latest version).
+
+Everyone is asked for the new password the next time the panel talks to the server.
+
 ## TV setup (Samsung QM65C)
 
 Home → **URL Launcher** → Settings → **Install Web App** → enter the TV's address from the panel.
