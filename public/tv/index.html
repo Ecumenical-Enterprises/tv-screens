@@ -362,20 +362,29 @@ if(/^https?:/.test(location.protocol)){
 renderSlides();renderSide();clock();setInterval(clock,1000);
 
 if(TVID){
-  let version=null;
+  let version=null,shown=null,base=null,repeats=[];
+  // Week of the month: days 1-7 are week 1, 8-14 week 2, and so on
+  const pick=()=>{
+    if(!base)return;
+    const d=new Date(),wk=Math.ceil(d.getDate()/7),day=d.getDay();
+    const rep=repeats.find(x=>(x.weeks||[]).indexOf(wk)>=0&&(!(x.days||[]).length||x.days.indexOf(day)>=0));
+    const key=version+'|'+(rep?rep.id:'');
+    if(key===shown)return;
+    shown=key;data=rep?rep.content:base;renderSlides();renderSide();
+    try{localStorage.setItem(CACHE,JSON.stringify(data))}catch(e){}
+  };
   const pull=()=>fetch('/api/screen/'+TVID,{cache:'no-store'}).then(r=>{
     if(r.status===404){
-      if(version!=='missing'){version='missing';data={secs:10,slides:[{title:'This address isn’t working',body:'Check the address under More in the control panel. It may have been changed.'}],notes:'',ticker:'',wTitle:'',wSub:''};renderSlides();renderSide()}
+      if(version!=='missing'){version='missing';base=null;shown=null;data={secs:10,slides:[{title:'This address isn’t working',body:'Check the address under More in the control panel. It may have been changed.'}],notes:'',ticker:'',wTitle:'',wSub:''};renderSlides();renderSide()}
       return;
     }
     if(!r.ok)return;
     return r.json().then(j=>{
       if(j.version===version||!j.content)return;
-      version=j.version;data=j.content;renderSlides();renderSide();
-      try{localStorage.setItem(CACHE,JSON.stringify(data))}catch(e){}
+      version=j.version;base=j.content;repeats=j.repeats||[];pick();
     });
   }).catch(()=>{}); // offline: keep showing what we have
-  pull();setInterval(pull,60*1000);
+  pull();setInterval(pull,60*1000);setInterval(pick,30*1000);
 }
 }
 </script>

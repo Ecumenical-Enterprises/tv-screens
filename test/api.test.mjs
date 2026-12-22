@@ -65,6 +65,13 @@ assert.equal((await (await call('GET', '/api/designs', { key: 'secret' })).json(
 assert.equal((await call('PUT', '/api/designs', { key: 'secret', body: '[{"name":1}]' })).status, 400)
 assert.equal((await call('GET', '/api/designs')).status, 401)
 
+// Repeating schedules are passed to the TV and change the version
+const withRep = { ...tv, repeats: [{ id: 'r1', name: 'Menu A', weeks: [1, 3], days: [], content: { slides: [{ title: 'A' }] } }] }
+await call('PUT', '/api/tvs/lobby', { key: 'secret', body: JSON.stringify(withRep) })
+s = await (await call('GET', '/api/screen/lobby-k7q2x9ab')).json()
+assert.equal(s.repeats[0].name, 'Menu A')
+assert.match(s.version, /^lobby:100:[a-f0-9]{12}$/)
+
 // Pictures
 const png = new Uint8Array([137, 80, 78, 71, 1, 2, 3])
 r = await call('POST', '/api/images', { key: 'secret', body: png, type: 'image/png' })

@@ -52,7 +52,11 @@ export function makeApi({ tvs, images, password }) {
         let tv = ID.test(id) ? await tvs.get(`tv/${id}`, { type: 'json' }) : null
         if (tv && !(tv.key && timingSafeEqual(sha(key), sha(tv.key)))) tv = null
         if (!tv) return json({ error: 'Unknown TV' }, 404)
-        return json({ name: tv.name, ...resolve(tv) })
+        // Repeating schedules are chosen on the TV itself, by its own clock
+        const repeats = tv.repeats || []
+        const res = resolve(tv)
+        const tag = repeats.length ? ':' + createHash('sha256').update(JSON.stringify(repeats)).digest('hex').slice(0, 12) : ''
+        return json({ name: tv.name, ...res, version: res.version + tag, repeats })
       }
       if (route === 'img' && m === 'GET') {
         if (!/^[a-f0-9]{32}$/.test(arg || '')) return new Response('Not found', { status: 404 })

@@ -87,6 +87,10 @@ details.opt summary{cursor:pointer;font-weight:600;min-height:32px}
 .q{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;border-radius:10px;background:var(--card);border:1px dashed var(--pink)}
 .q b{flex:1;font-weight:600}
 .tv small.s{display:block;color:var(--pink)}
+.checks{display:flex;flex-wrap:wrap;gap:6px 14px}
+.checks label{display:flex;align-items:center;gap:6px;margin:0;color:var(--ink);font-size:15px;cursor:pointer}
+.checks input{width:20px;height:20px;accent-color:var(--pink)}
+.q.rep{border-style:solid;border-color:var(--line)}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--sea);color:#fff;padding:12px 20px;border-radius:10px;opacity:0;transition:opacity .3s;pointer-events:none}
 #toast.on{opacity:1}
 .note{font-size:13px;color:var(--mute);margin-top:18px}
@@ -230,8 +234,18 @@ dialog::backdrop{background:rgba(10,37,64,.5)}
 <p class="hint">Using the name of a saved design replaces it.</p>
 <div class="row"><button class="go">Save design</button><button type="button" id="desNo">Cancel</button></div></form></dialog>
 <dialog id="schDlg"><h3 style="margin:0 0 4px">Schedule this update</h3>
+<div class="seg" id="schMode" style="margin:10px 0"><button data-v="once" aria-pressed="true">Once, on a date</button><button data-v="repeat" aria-pressed="false">Repeat every month</button></div>
+<div id="repBox" hidden>
+<p class="hint">The TV shows this version during the weeks you pick, every month. The rest of the time it shows its regular content.</p>
+<label for="repName">Name</label><input id="repName" placeholder="Menu A" maxlength="40">
+<label>Weeks of the month</label><div class="checks" id="repWeeks"></div>
+<label>Days <span style="font-weight:400">(leave all unticked for every day)</span></label><div class="checks" id="repDays"></div>
+<label>Put it on these TVs</label><div class="checks" id="repTvs"></div>
+</div>
+<div id="onceBox">
 <p class="hint">The TV switches to this version at the time you pick. Until then it keeps showing what's on it now.</p>
 <div class="two"><div><label for="schDate">Date</label><input id="schDate" type="date"></div><div><label for="schTime">Time</label><input id="schTime" type="time" step="900"></div></div>
+</div>
 <p id="schErr" class="hint" style="color:var(--pink)"></p>
 <div class="row"><button class="go" id="schOk">Schedule</button><button id="schNo">Cancel</button></div></dialog>
 <dialog id="dlg"><p id="dlgText"></p><div class="row"><button class="go" id="dlgYes">Yes</button><button id="dlgNo">Cancel</button></div></dialog>
@@ -296,7 +310,7 @@ const Store={
 let db;
 try{db=await Store.load()}catch(e){document.querySelector('main').innerHTML='<p style="padding:24px">Could not reach the server: '+esc(e.message)+'</p>';return}
 promote();
-let cur=db.tvs[0],draft=clone(cur.live),sel=0,editing=null;
+let cur=db.tvs[0],draft=clone(cur.live),sel=0,editing=null,editingRep=null;
 const dirty=()=>JSON.stringify(draft)!==JSON.stringify(cur.live);
 
 /* ---- Preview ---- */
@@ -320,18 +334,27 @@ function promote(){
 }
 function drawTvs(){
   $('tvs').innerHTML=db.tvs.map(t=>{const n=(t.queue||[]).length;
-    return `<button class="tv" data-id="${esc(t.id)}" aria-current="${t===cur}"><b>${esc(t.name)}</b><small>Updated ${ago(t.updated)}</small>${n?`<small class="s">${n} scheduled, next ${esc(when(Math.min(...t.queue.map(q=>q.at))))}</small>`:''}</button>`}).join('');
+    return `<button class="tv" data-id="${esc(t.id)}" aria-current="${t===cur}"><b>${esc(t.name)}</b><small>Updated ${ago(t.updated)}</small>${n?`<small class="s">${n} scheduled, next ${esc(when(Math.min(...t.queue.map(q=>q.at))))}</small>`:''}${(t.repeats||[]).length?`<small class="s">${t.repeats.length} repeating</small>`:''}</button>`}).join('');
 }
 function drawQueue(){
   $('queue').innerHTML=(cur.queue||[]).slice().sort((a,b)=>a.at-b.at).map(q=>`<div class="q" data-at="${q.at}"><b>Scheduled: goes live ${esc(when(q.at))}</b>
-    <button class="sm" data-a="open">Open in editor</button><button class="sm" data-a="cancel">Cancel</button></div>`).join('');
+    <button class="sm" data-a="open">Open in editor</button><button class="sm" data-a="cancel">Cancel</button></div>`).join('')
+  +(cur.repeats||[]).map(x=>`<div class="q rep" data-rep="${esc(x.id)}"><b>Repeats: ${esc(x.name)}, ${esc(repText(x))}</b>
+    <button class="sm" data-a="open">Open in editor</button><button class="sm" data-a="cancel">Delete</button></div>`).join('');
+}
+const WEEKS=['1st week (days 1–7)','2nd week (8–14)','3rd week (15–21)','4th week (22–28)','5th week (29–31)'];
+const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const ord=['1st','2nd','3rd','4th','5th'];
+function repText(x){
+  const w=x.weeks.map(n=>ord[n-1]);const wk=(w.length>1?w.slice(0,-1).join(', ')+' & '+w.at(-1):w[0])+' week'+(w.length>1?'s':'')+' of each month';
+  return wk+(x.days&&x.days.length?' ('+x.days.map(d=>DAYS[d]).join(', ')+')':'');
 }
 function drawState(){
   const d=dirty();
   $('state').textContent=d?'Changes not on the TV yet':'Up to date';
   $('state').className=d?'dirty':'';$('publish').disabled=!d;
-  const same=(cur.queue||[]).find(q=>JSON.stringify(q.content)===JSON.stringify(draft));
-  $('schedule').disabled=!d||!!same;
+  const same=(cur.queue||[]).find(q=>JSON.stringify(q.content)===JSON.stringify(draft))||(cur.repeats||[]).find(q=>JSON.stringify(q.content)===JSON.stringify(draft));
+  $('schedule').disabled=false;
   if(same){$('state').textContent='This version is scheduled';$('state').className=''}
   drawQueue();
 }
@@ -365,7 +388,7 @@ $('tvs').addEventListener('click',async e=>{
   const b=e.target.closest('.tv');if(!b)return;
   const t=db.tvs.find(x=>x.id===b.dataset.id);if(t===cur)return;
   if(dirty()&&!await ask(`You have changes for ${cur.name} that aren't on the TV yet. Leave without updating?`))return;
-  cur=t;draft=clone(t.live);sel=0;editing=null;all();
+  cur=t;draft=clone(t.live);sel=0;editing=null;editingRep=null;all();
 });
 const slug=n=>n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,30)||'tv';
 $('add').addEventListener('click',async()=>{
@@ -377,7 +400,7 @@ $('newForm').addEventListener('submit',e=>{
   e.preventDefault();const name=$('newName').value.trim();if(!name)return;
   let id=slug(name),i=2;while(db.tvs.some(t=>t.id===id))id=slug(name)+'-'+i++;
   db.tvs.push({id,key:newKey(),name,created:Date.now(),updated:Date.now(),live:sample('Welcome','Edit this slide to get started.')});
-  Store.save(db);cur=db.tvs.at(-1);draft=clone(cur.live);sel=0;editing=null;$('newDlg').close();all();
+  Store.save(db);cur=db.tvs.at(-1);draft=clone(cur.live);sel=0;editing=null;editingRep=null;$('newDlg').close();all();
   document.querySelector('[data-tab=more]').click();
 });
 $('rename').addEventListener('change',()=>{cur.name=$('rename').value.trim()||cur.name;Store.save(db);drawTvs();$('tvName').textContent=cur.name});
@@ -555,7 +578,7 @@ for(const [on,pick,key] of [['sBgOn','sBg','bg'],['sColorOn','sColor','color']])
 /* ---- Publish ---- */
 $('publish').addEventListener('click',()=>{
   cur.live=clone(draft);cur.updated=Date.now();
-  if(editing&&cur.queue){cur.queue=cur.queue.filter(x=>x.at!==editing);if(!cur.queue.length)delete cur.queue}editing=null;
+  if(editing&&cur.queue){cur.queue=cur.queue.filter(x=>x.at!==editing);if(!cur.queue.length)delete cur.queue}editing=null;editingRep=null;
   if(!Store.save(db))return toast('Could not save. Try a smaller picture.');
   drawTvs();drawState();toast(`${cur.name} will show the new version within a few minutes.`);
 });
@@ -566,10 +589,36 @@ $('schedule').addEventListener('click',()=>{
   const d=new Date();d.setDate(d.getDate()+((8-d.getDay())%7||7));// next Monday
   if(editing&&editing>Date.now())d.setTime(editing);else d.setHours(8,0,0,0);
   $('schDate').value=`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;$('schTime').value=`${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  $('schErr').textContent='';$('schDlg').showModal();
+  $('schErr').textContent='';
+  const rep=editingRep&&(cur.repeats||[]).find(x=>x.id===editingRep);
+  setMode(rep?'repeat':'once');
+  $('repName').value=rep?rep.name:'';
+  $('repWeeks').innerHTML=WEEKS.map((w,i)=>`<label><input type="checkbox" value="${i+1}"${rep&&rep.weeks.includes(i+1)?' checked':''}>${w}</label>`).join('');
+  $('repDays').innerHTML=DAYS.map((w,i)=>`<label><input type="checkbox" value="${i}"${rep&&(rep.days||[]).includes(i)?' checked':''}>${w}</label>`).join('');
+  $('repTvs').innerHTML=db.tvs.map(t=>`<label><input type="checkbox" value="${esc(t.id)}"${t===cur?' checked':''}>${esc(t.name)}</label>`).join('');
+  $('schDlg').showModal();
 });
+let schMode='once';
+function setMode(m){schMode=m;setSeg($('schMode'),m);$('repBox').hidden=m!=='repeat';$('onceBox').hidden=m==='repeat'}
+$('schMode').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.v)});
+const ticked=id=>[...$(id).querySelectorAll('input:checked')].map(i=>i.value);
 $('schNo').addEventListener('click',()=>$('schDlg').close());
 $('schOk').addEventListener('click',()=>{
+  if(schMode==='repeat'){
+    const name=$('repName').value.trim(),weeks=ticked('repWeeks').map(Number),days=ticked('repDays').map(Number),ids=ticked('repTvs');
+    if(!name)return $('schErr').textContent='Give it a name, like Menu A.';
+    if(!weeks.length)return $('schErr').textContent='Pick at least one week.';
+    if(!ids.length)return $('schErr').textContent='Pick at least one TV.';
+    for(const t of db.tvs.filter(t=>ids.includes(t.id))){
+      t.repeats=t.repeats||[];
+      const item={id:newKey(),name,weeks,days,content:clone(draft)};
+      const i=t===cur&&editingRep?t.repeats.findIndex(x=>x.id===editingRep):-1;
+      if(i>=0){item.id=editingRep;t.repeats[i]=item}else t.repeats.push(item);
+    }
+    if(cur.repeats&&ids.includes(cur.id))editingRep=(cur.repeats.find(x=>x.name===name&&JSON.stringify(x.content)===JSON.stringify(draft))||{}).id||editingRep;
+    Store.save(db);$('schDlg').close();drawTvs();drawState();
+    return toast(`“${name}” repeats on ${ids.length} TV${ids.length>1?'s':''}.`);
+  }
   const [y,m,dd]=$('schDate').value.split('-').map(Number),[h,mi]=($('schTime').value||'').split(':').map(Number);
   if(!y||isNaN(h))return $('schErr').textContent='Pick a date and a time.';
   const at=new Date(y,m-1,dd,h,mi).getTime();
@@ -580,13 +629,27 @@ $('schOk').addEventListener('click',()=>{
   $('schDlg').close();drawTvs();drawState();toast(`Scheduled. ${cur.name} will switch ${when(at)}.`);
 });
 $('queue').addEventListener('click',async e=>{
-  const b=e.target.closest('button');if(!b)return;const at=+b.closest('.q').dataset.at,q=cur.queue.find(x=>x.at===at);
+  const b=e.target.closest('button');if(!b)return;
+  const rid=b.closest('.q').dataset.rep;
+  if(rid){
+    const x=cur.repeats.find(y=>y.id===rid);
+    if(b.dataset.a==='cancel'){
+      if(!await ask(`Delete the repeating schedule “${x.name}” from ${cur.name}?`))return;
+      cur.repeats=cur.repeats.filter(y=>y!==x);if(!cur.repeats.length)delete cur.repeats;if(editingRep===rid)editingRep=null;Store.save(db);drawTvs();drawState();
+    }else{
+      if(dirty()&&!await ask('Open this repeating version? Changes you haven\'t saved or scheduled will be lost.'))return;
+      draft=clone(x.content);sel=0;editing=null;editingRep=rid;drawSlides();drawFields();drawState();push();
+      toast(`Editing “${x.name}”. Press Schedule… to save your changes to it.`);
+    }
+    return;
+  }
+  const at=+b.closest('.q').dataset.at,q=cur.queue.find(x=>x.at===at);
   if(b.dataset.a==='cancel'){
     if(!await ask(`Cancel the update scheduled for ${when(at)}?`))return;
     cur.queue=cur.queue.filter(x=>x!==q);if(!cur.queue.length)delete cur.queue;Store.save(db);drawTvs();drawState();
   }else{
     if(dirty()&&!(cur.queue||[]).some(x=>JSON.stringify(x.content)===JSON.stringify(draft))&&!await ask('Open the scheduled version? Changes you haven\'t saved or scheduled will be lost.'))return;
-    draft=clone(q.content);sel=0;editing=at;drawSlides();drawFields();drawState();push();
+    draft=clone(q.content);sel=0;editing=at;editingRep=null;drawSlides();drawFields();drawState();push();
     toast('Editing the scheduled version. Changes here apply when you schedule or update again.');
   }
 });
