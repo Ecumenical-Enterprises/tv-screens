@@ -108,6 +108,22 @@ export function makeApi({ tvs, images, password }) {
         }
       }
 
+      // Saved designs are shared by all TVs
+      if (route === 'designs' && m === 'GET') {
+        return json((await tvs.get('designs', { type: 'json' })) || [])
+      }
+      if (route === 'designs' && m === 'PUT') {
+        const text = await req.text()
+        if (text.length > MAX_TV) return json({ error: 'Too many designs' }, 413)
+        let list
+        try { list = JSON.parse(text) } catch { return json({ error: 'Bad data' }, 400) }
+        if (!Array.isArray(list) || !list.every((d) => d && typeof d.name === 'string' && d.style && typeof d.style === 'object')) {
+          return json({ error: 'Bad data' }, 400)
+        }
+        await tvs.setJSON('designs', list)
+        return json({ ok: true })
+      }
+
       if (route === 'images' && m === 'POST') {
         const type = (req.headers.get('content-type') || '').split(';')[0].trim()
         if (!IMG_TYPES.includes(type)) return json({ error: 'Pictures must be PNG, JPG, WebP or GIF' }, 415)

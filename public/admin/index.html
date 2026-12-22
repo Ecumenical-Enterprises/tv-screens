@@ -166,6 +166,10 @@ dialog::backdrop{background:rgba(10,37,64,.5)}
         </section>
 
         <section class="pane" data-pane="style" hidden>
+          <h3>Saved designs</h3>
+          <p class="hint">Save this TV's whole look (colors, font, layout and timing) to reuse on any TV.</p>
+          <div class="themes" id="designs"></div>
+          <div class="row"><button id="saveDesign">Save this design</button></div>
           <h3>Color themes</h3>
           <div class="themes" id="themes"></div>
           <h3>Colors</h3>
@@ -182,6 +186,12 @@ dialog::backdrop{background:rgba(10,37,64,.5)}
             <div><label>Change effect</label><div class="seg" data-key="tr"><button data-v="fade">Fade</button><button data-v="slide">Slide</button><button data-v="zoom">Zoom</button><button data-v="none">None</button></div></div>
           </div>
           <label>Ticker speed</label><div class="seg" data-key="tickSpeed"><button data-v="slow">Slow</button><button data-v="normal">Normal</button><button data-v="fast">Fast</button></div>
+          <h3>Layout</h3>
+          <div class="two">
+            <div><label>Side column</label><div class="seg" data-key="sidePos"><button data-v="left">Left</button><button data-v="right">Right</button></div></div>
+            <div><label>Side column width</label><div class="seg" data-key="sideWidth"><button data-v="narrow">Narrow</button><button data-v="normal">Normal</button><button data-v="wide">Wide</button></div></div>
+          </div>
+          <label>Ticker</label><div class="seg" data-key="tickerPos"><button data-v="top">Top</button><button data-v="bottom">Bottom</button></div>
           <h3>What to show</h3>
           <label class="check"><input type="checkbox" data-show="showSide"> Right-hand column</label>
           <label class="check"><input type="checkbox" data-show="showClock"> Clock and date</label>
@@ -215,6 +225,10 @@ dialog::backdrop{background:rgba(10,37,64,.5)}
 <label for="newName">TV name</label><input id="newName" placeholder="Break room TV" required maxlength="40">
 <p class="hint">The name also becomes part of the TV's address.</p>
 <div class="row"><button class="go">Add TV</button><button type="button" id="newNo">Cancel</button></div></form></dialog>
+<dialog id="desDlg"><form id="desForm"><h3 style="margin:0 0 4px">Save this design</h3>
+<label for="desName">Design name</label><input id="desName" placeholder="Holiday look" required maxlength="40">
+<p class="hint">Using the name of a saved design replaces it.</p>
+<div class="row"><button class="go">Save design</button><button type="button" id="desNo">Cancel</button></div></form></dialog>
 <dialog id="schDlg"><h3 style="margin:0 0 4px">Schedule this update</h3>
 <p class="hint">The TV switches to this version at the time you pick. Until then it keeps showing what's on it now.</p>
 <div class="two"><div><label for="schDate">Date</label><input id="schDate" type="date"></div><div><label for="schTime">Time</label><input id="schTime" type="time" step="900"></div></div>
@@ -469,7 +483,7 @@ $('wSub').addEventListener('input',()=>{draft.wSub=$('wSub').value;changed()});
 $('secs').addEventListener('change',()=>{draft.secs=Math.min(300,Math.max(3,+$('secs').value||10));$('secs').value=draft.secs;changed()});
 
 /* ---- Style ---- */
-const DEF={stage:'#071a2e',side:'#0a2540',ink:'#ffffff',accent:'#ff5c8a',hl:'#8fd3ff',tickink:'#071a2e',font:'Hanken Grotesk',size:'m',weight:'light',tr:'fade',tickSpeed:'normal',showSide:true,showClock:true,showToday:true,showCorner:true,showTicker:true,todayTitle:'Today'};
+const DEF={stage:'#071a2e',side:'#0a2540',ink:'#ffffff',accent:'#ff5c8a',hl:'#8fd3ff',tickink:'#071a2e',font:'Hanken Grotesk',size:'m',weight:'light',tr:'fade',tickSpeed:'normal',showSide:true,showClock:true,showToday:true,showCorner:true,showTicker:true,todayTitle:'Today',sidePos:'right',sideWidth:'normal',tickerPos:'bottom'};
 const THEMES=[
   ['Midnight',{stage:'#071a2e',side:'#0a2540',ink:'#ffffff',accent:'#ff5c8a',hl:'#8fd3ff',tickink:'#071a2e'}],
   ['Daylight',{stage:'#ffffff',side:'#eef3f8',ink:'#14202e',accent:'#1f6feb',hl:'#1f6feb',tickink:'#ffffff'}],
@@ -500,6 +514,31 @@ $('font').addEventListener('change',()=>{st().font=$('font').value;$('font').sty
 document.querySelectorAll('.seg[data-key]').forEach(g=>g.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st()[g.dataset.key]=b.dataset.v;setSeg(g,b.dataset.v);changed()}));
 document.querySelectorAll('[data-show]').forEach(c=>c.addEventListener('change',()=>{st()[c.dataset.show]=c.checked;changed()}));
 $('todayTitle').addEventListener('input',()=>{st().todayTitle=$('todayTitle').value;changed()});
+
+/* ---- Saved designs (shared by all TVs) ---- */
+let designs=[];
+function drawDesigns(){
+  $('designs').innerHTML=designs.map((d,i)=>`<div class="theme" style="cursor:default"><i>${['stage','side','accent','hl'].map(k=>`<b style="background:${esc(d.style[k]||DEF[k])}"></b>`).join('')}</i>
+    <span>${esc(d.name)}<span style="display:flex;gap:6px;padding:6px 0 0"><button class="sm" data-apply="${i}">Use</button><button class="sm" data-del="${i}" aria-label="Delete ${esc(d.name)}">Delete</button></span></span></div>`).join('')
+    ||'<p class="hint" style="grid-column:1/-1;margin:0">No saved designs yet.</p>';
+}
+const saveDesigns=()=>Store.call('PUT','designs',JSON.stringify(designs),'application/json').catch(e=>toast('Could not save designs: '+e.message));
+$('designs').addEventListener('click',async e=>{
+  const a=e.target.closest('[data-apply]'),d=e.target.closest('[data-del]');
+  if(a){const x=designs[a.dataset.apply];draft.style=Object.assign({},DEF,clone(x.style));if(x.secs)draft.secs=x.secs;drawStyle();changed();toast(`Using “${x.name}”. Press Update TV now to put it on the TV.`)}
+  if(d){const x=designs[d.dataset.del];if(!await ask(`Delete the design “${x.name}”? TVs already using it keep their look.`))return;designs.splice(d.dataset.del,1);drawDesigns();saveDesigns()}
+});
+$('saveDesign').addEventListener('click',()=>{$('desName').value='';$('desDlg').showModal();$('desName').focus()});
+$('desNo').addEventListener('click',()=>$('desDlg').close());
+$('desForm').addEventListener('submit',e=>{
+  e.preventDefault();const name=$('desName').value.trim();if(!name)return;
+  const item={name,style:clone(Object.assign({},DEF,draft.style||{})),secs:draft.secs};
+  const i=designs.findIndex(d=>d.name.toLowerCase()===name.toLowerCase());
+  if(i>=0)designs[i]=item;else designs.push(item);
+  $('desDlg').close();drawDesigns();saveDesigns();toast(`Saved “${name}”.`);
+});
+Store.call('GET','designs').then(d=>{designs=d;drawDesigns()}).catch(()=>{});
+drawDesigns();
 
 /* ---- Per-slide options ---- */
 const cs=()=>draft.slides[sel];
