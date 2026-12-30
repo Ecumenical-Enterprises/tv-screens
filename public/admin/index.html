@@ -156,7 +156,7 @@ dialog::backdrop{background:rgba(10,37,64,.5)}
               <label class="check"><input type="checkbox" id="sColorOn"> Own text color <input type="color" id="sColor" value="#ffffff"></label>
             </details>
           </div>
-          <div class="row"><button id="newSlide">+ Add a slide</button></div>
+          <div class="row"><button id="newSlide">+ Add a slide</button><button id="dupSlide">Duplicate this slide</button></div>
         </section>
 
         <section class="pane" data-pane="today" hidden>
@@ -366,7 +366,7 @@ function drawSlides(){
     ||'<p class="hint">No slides yet. Add one below.</p>';
   $('slides').querySelectorAll('[data-img]').forEach(n=>{const s=draft.slides[n.dataset.img];if(s.img)n.style.backgroundImage=`url("${s.img}")`});
   const s=draft.slides[sel];
-  $('slideEdit').hidden=!s;
+  $('slideEdit').hidden=!s;$('dupSlide').disabled=!s;
   if(s){$('sTitle').value=plain(s.title);$('sBody').value=s.body||'';$('noPic').hidden=!s.img;
     $('fitRow').hidden=!s.img;setSeg($('sFit'),s.fit||'cover');$('sFull').checked=!!s.full;drawPics();$('sSecs').value=s.secs||'';setSeg($('sAlign'),s.align||'left');
     $('sBgOn').checked=!!s.bg;if(s.bg)$('sBg').value=s.bg;$('sColorOn').checked=!!s.color;if(s.color)$('sColor').value=s.color}
@@ -432,6 +432,12 @@ $('slides').addEventListener('click',e=>{
   else if(a==='down'&&i<s.length-1){[s[i+1],s[i]]=[s[i],s[i+1]];sel=i+1}
   else sel=i;
   drawSlides();changed();
+});
+// Copy the open slide (text, pictures, options) right after it
+$('dupSlide').addEventListener('click',()=>{
+  const s=draft.slides[sel];if(!s)return toast('Pick a slide to duplicate first.');
+  draft.slides.splice(sel+1,0,clone(s));sel++;drawSlides();changed();
+  toast('Slide copied. Change what you need on the copy.');$('sTitle').select();
 });
 $('newSlide').addEventListener('click',()=>{draft.slides.push({title:'New slide',body:''});sel=draft.slides.length-1;drawSlides();changed();$('sTitle').select()});
 for(const f of['sTitle','sBody'])$(f).addEventListener('input',()=>{
