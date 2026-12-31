@@ -32,6 +32,15 @@ Everyone is asked for the new password the next time the panel talks to the serv
 Home → **URL Launcher** → Settings → **Install Web App** → enter the TV's address from the panel.
 To start it automatically: Menu → System → **Play via** → URL Launcher.
 
+## Shout-out form
+
+`public/shoutout/` is a short form employees open by scanning a QR code. Netlify Forms collects what they send and emails it.
+
+1. In Netlify, open the project's **Forms** page and select **Enable form detection**. Do this before the form is first deployed, or deploy the site again afterwards, so Netlify finds the form.
+2. On the **Forms** page, under **Submission notifications**, add an email notification for the person who should get the shout-outs. Someone outside the Netlify team has to click **Confirm** in an email first.
+
+Keep that email address in Netlify only, because this code is public. Submissions are also listed on the **Forms** page.
+
 ## Picture sizes
 
 - Full-screen slides (designed in Canva): **1920 × 1080**, with **Full screen** ticked on the slide.
