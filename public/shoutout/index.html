@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Give a coworker a shout-out</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/shoutout/style.css">
+</head>
+<body>
+<main>
+  <h1>Give a coworker a <b>shout-out</b></h1>
+  <p class="lead">Did someone do something great? Tell us about it.</p>
+  <!-- Netlify Forms collects this. Who gets the email is set in Netlify, never here: this code is public. -->
+  <form name="shoutout" method="POST" action="/shoutout/thanks/" data-netlify="true" netlify-honeypot="bot-field">
+    <input type="hidden" name="form-name" value="shoutout">
+    <input type="hidden" name="subject" data-remove-prefix value="New employee shout-out">
+    <p hidden><label>Leave this empty <input name="bot-field" tabindex="-1" autocomplete="off"></label></p>
+    <label for="employee">Who is the shout-out for?</label>
+    <input id="employee" name="employee" required maxlength="80" autocomplete="off" autocapitalize="words" placeholder="First and last name">
+    <label for="did">What did they do?</label>
+    <textarea id="did" name="what-they-did" required maxlength="1000" rows="5"></textarea>
+    <label for="from">Your name</label>
+    <input id="from" name="from" required maxlength="80" autocomplete="name" autocapitalize="words">
+    <button>Send shout-out</button>
+  </form>
+</main>
+</body>
+</html>
